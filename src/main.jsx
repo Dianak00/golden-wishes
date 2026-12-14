@@ -1,42 +1,639 @@
-import React,{useMemo,useState} from 'react';
-import{createRoot}from'react-dom/client';
-import{Search,Heart,Menu,X,Play,Download,Gift,Cake,Sun,Moon,Flower2,Users,ArrowRight,Mail,Instagram,Sparkles,ChevronDown,Check,Copy}from'lucide-react';
-import './style.css';
-import Dashboard from './admin/Dashboard.jsx';
-const asset=(path)=>path.startsWith('/')?`${import.meta.env.BASE_URL}${path.slice(1)}`:path;
-const cards=[
-/*{id:'gold-birthday',title:'Golden Birthday Sparkle',category:'Birthday',audience:'For Her',img:'/cards/gold-birthday.webp',file:'/cards/gold-birthday.gif',format:'GIF',description:'A sparkling gold birthday greeting with balloons, roses and a beautiful celebration cake.',ready:true},
-{id:'black-cake',title:'Luxury Birthday for Him',category:'Birthday',audience:'For Him',img:'/cards/black-cake.webp',file:'/cards/black-cake.mp4',format:'MP4',description:'A sophisticated black-and-gold birthday greeting with a dramatic cake and golden details.',ready:true},
-{id:'celebration',title:'A Beautiful Birthday Wish',category:'Birthday',audience:'For Her',img:'/cards/celebration.webp',description:'A warm, festive birthday design filled with golden details.',ready:false},
-{id:'gold-party',title:'Golden Celebration',category:'Birthday',audience:'Everyone',img:'/cards/gold-party.webp',description:'A glamorous celebration full of golden light and joy.',ready:false}, */
-{id:'birthday-for-her-2',title:'Golden Birthday Wishes with Roses',category:'Birthday',audience:'For Her',img:'/cards/happy-birthday-for-her-2.gif',file:'/cards/happy-birthday-for-her-2.gif',format:'GIF',
-    description:'Share a beautiful golden birthday greeting with sparkling balloons, delicate roses, a birthday cake, and a luxurious festive atmosphere.',ready:true},
-{id:'birthday-for-her-1',title:'Elegant Black & Gold Birthday Card for Her',category:'Birthday',audience:'For Her',img:'/cards/happy-birthday-for-her.gif',file:'/cards/happy-birthday-for-her.gif',format:'GIF',
-    description:'Celebrate her special day with an elegant birthday greeting featuring a stylish black-and-gold cake and beautiful party decorations.',ready:true},
-{id:'birthday-for-him-1',title:'Luxury Black & Gold Birthday Card for Him',category:'Birthday',audience:'For Him',img:'/cards/happy-birthday-for-him.gif',file:'/cards/happy-birthday-for-him.gif',format:'GIF',
-    description:'Send an elegant birthday greeting for him, featuring a luxurious black cake, golden decorations, and a sophisticated celebration theme.',ready:true},
-{id:'birthday-for-her-3',title:'Romantic Happy Birthday Card with Falling Rose Petals',category:'Birthday',audience:'For Her',img:'/cards/happy-birthday-for-her-3.gif',file:'/cards/happy-birthday-for-her-3.gif',format:'GIF',
-    description:'A romantic animated birthday greeting with red roses, a glowing heart, and falling petals. Free to download and share.',ready:true},
-{id:'pink-butterfly-happy-birthday', title:'Pink Butterfly Happy Birthday Card', category:'Birthday', audience:'For Her', img:'/cards/pink-butterfly-happy-birthday.gif', file:'/cards/pink-butterfly-happy-birthday.gif', format:'GIF',
-    description:'A magical pink birthday greeting with beautiful butterflies, romantic roses, and golden sparkles. Free to download and share.', ready:true},
-{id:'magical-pink-birthday-cake', title:'Magical Pink Birthday Cake Card', category:'Birthday', audience:'For Her', img:'/cards/magical-pink-birthday-cake.gif', file:'/cards/magical-pink-birthday-cake.gif', format:'GIF',
-    description:'A dreamy pink birthday cake surrounded by beautiful roses, glowing candles, and golden sparkles. A magical birthday greeting, free to download and share.', ready:true},
+import Dashboard from "./admin/Dashboard.jsx";
+import React, { useState, useEffect, useMemo } from "react";
+import CardPage from "./CardPage";
+import LuxuryCollection from "./LuxuryCollection";
+import { createRoot } from "react-dom/client";
+import CookieConsent from "./CookieConsent";
+import PrivacyPolicy from "./PrivacyPolicy";
+import {
+  Search,
+  Heart,
+  Menu,
+  X,
+  Play,
+  Download,
+  Gift,
+  Cake,
+  Sun,
+  Moon,
+  Flower2,
+  Users,
+  ArrowRight,
+  Mail,
+  Instagram,
+  Sparkles,
+  ChevronDown,
+  Check,
+  Copy,
+} from "lucide-react";
+import "./style.css";
+import { cards } from "./cards";
+const categories = [
+  { name: "Birthday", icon: Cake },
+  { name: "For Her", icon: Flower2 },
+  { name: "For Him", icon: Users },
+  { name: "Love", icon: Heart },
+  { name: "Good Morning", icon: Sun },
+  { name: "Good Night", icon: Moon },
+  { name: "Thank You", icon: Gift },
 ];
-const categories=[{name:'Birthday',icon:Cake},{name:'For Her',icon:Flower2},{name:'For Him',icon:Users},{name:'Love',icon:Heart},{name:'Good Morning',icon:Sun},{name:'Good Night',icon:Moon},{name:'Thank You',icon:Gift}];
-function App(){const[search,setSearch]=useState(''),[category,setCategory]=useState('All'),[selected,setSelected]=useState(null),[favs,setFavs]=useState([]),[menu,setMenu]=useState(false),[notice,setNotice]=useState('');
-const filtered=useMemo(()=>cards.filter(c=>(category==='All'||c.category===category||c.audience===category)&&`${c.title} ${c.description} ${c.audience}`.toLowerCase().includes(search.toLowerCase())),[category,search]);
-const choose=(name)=>{setCategory(name);setMenu(false);document.getElementById('explore')?.scrollIntoView({behavior:'smooth'})};
-const toggle=(id)=>setFavs(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id]);
-const download=(card)=>{if(!card.ready)return;const a=document.createElement('a');a.href=asset(card.file);a.download=card.file.split('/').pop();document.body.appendChild(a);a.click();a.remove();setNotice('Your download is starting. Enjoy sharing a little joy!');setTimeout(()=>setNotice(''),4000)};
-return <><header className="header"><div className="shell nav"><a className="logo" href="#top">Golden Wishes<span>♡</span></a><nav className={menu?'navlinks open':'navlinks'}><a href="#top" onClick={()=>setMenu(false)}>Home</a><button onClick={()=>choose('Birthday')}>Birthday</button><button onClick={()=>choose('For Her')}>For Her</button><button onClick={()=>choose('For Him')}>For Him</button><a href="#how" onClick={()=>setMenu(false)}>How it works</a></nav><div className="navright"><button aria-label="View saved cards" className="iconbtn" onClick={()=>{setCategory('All');setSearch('');document.getElementById('explore')?.scrollIntoView({behavior:'smooth'});setNotice(`${favs.length} saved card${favs.length===1?'':'s'} in this browser session`);setTimeout(()=>setNotice(''),3500)}}><Heart size={19}/>{favs.length>0&&<span className="count">{favs.length}</span>}</button><button className="mobilemenu" onClick={()=>setMenu(!menu)} aria-label="Toggle menu">{menu?<X/>:<Menu/>}</button><button className="goldbutton navcta" onClick={()=>choose('All')}>Explore cards <ArrowRight size={16}/></button></div></div></header>
-<main id="top"><section className="hero"><div className="shell hero-inner"><div className="hero-copy"><div className="eyebrow"><Sparkles size={14}/> A LITTLE JOY, DELIVERED DIGITALLY</div><h1>Beautiful digital greetings for <em>every moment.</em></h1><p>Free animated cards to celebrate birthdays, share love, and make someone smile — wherever they are.</p><div className="searchbox"><Search size={19}/><input aria-label="Search greeting cards" placeholder="Search for a birthday card..." value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>e.key==='Enter'&&choose('All')}/><button onClick={()=>choose('All')}>Search <ArrowRight size={15}/></button></div><div className="trending">Popular: {['Birthday','For Him','For Her'].map(x=><button key={x} onClick={()=>choose(x)}>{x}</button>)}</div></div><div className="hero-art"><img src={asset('/cards/gold-birthday.webp')} alt="Golden birthday cake and balloons"/><div className="hero-glow"/><div className="hero-sticker">Send a little <span>magic ✨</span></div></div></div></section>
-<section className="categoryband"><div className="shell categories">{categories.map(({name,icon:Icon})=><button className={category===name?'category active':'category'} onClick={()=>choose(name)} key={name}><span className="cat-icon"><Icon size={23} strokeWidth={1.65}/></span><span>{name}</span></button>)}</div></section>
-<section className="shell featured" id="explore"><div className="section-head"><div><div className="smallcap">MADE TO MAKE SOMEONE SMILE</div><h2>Find the perfect greeting<span className="gold-dot">.</span></h2><p>Thoughtful cards, beautiful details, and easy sharing.</p></div><button className="clear" onClick={()=>{setCategory('All');setSearch('')}}>View all cards <ArrowRight size={17}/></button></div><div className="filterbar">{['All','Birthday','For Her','For Him'].map(x=><button className={category===x?'filter active':'filter'} onClick={()=>setCategory(x)} key={x}>{x}</button>)}</div><div className="cards">{filtered.length?filtered.map(c=><article className="card" key={c.id}><div className="card-media"><img src={asset(c.img)} alt={c.title} loading="lazy"/><button className="play" aria-label={`Preview ${c.title}`} onClick={()=>setSelected(c)}><Play size={23} fill="currentColor"/></button><span className="media-badge">{c.ready?`FREE ${c.format}`:'COMING SOON'}</span></div><div className="card-info"><div><h3>{c.title}</h3><p>{c.audience} · {c.category}</p></div><button aria-label="Save to favorites" className={'heart '+(favs.includes(c.id)?'saved':'')} onClick={()=>toggle(c.id)}><Heart size={20} fill={favs.includes(c.id)?'currentColor':'none'}/></button></div></article>):<div className="empty"><Sparkles size={28}/><h3>More wishes are on their way</h3><p>We are creating new cards for this collection. Try another category!</p><button onClick={()=>{setCategory('All');setSearch('')}}>See all cards</button></div>}</div></section>
-<section className="shell promo"><div className="promo-gift">🎁</div><div><div className="smallcap">SWEET MOMENTS, SIMPLE GESTURES</div><h2>Make someone’s day brighter</h2><p>A beautiful greeting is just a click away. Discover, download, and share the joy.</p></div><button className="goldbutton" onClick={()=>choose('All')}>Explore free cards <ArrowRight size={17}/></button></section>
-<section className="how shell" id="how"><div className="section-head center"><div><div className="smallcap">SO EASY TO SHARE</div><h2>A little joy in three steps</h2></div></div><div className="steps"><div><span><Search/></span><h3>01. Find your card</h3><p>Browse our greetings and choose one that feels just right.</p></div><div><span><Download/></span><h3>02. Download for free</h3><p>Save the available greeting file directly to your device.</p></div><div><span><Heart/></span><h3>03. Share the love</h3><p>Send it on WhatsApp, Messenger, or your favorite app.</p></div></div></section>
-<section className="newsletter"><div className="shell newsletter-inner"><Sparkles size={26}/><div><h2>Little moments. Beautiful memories.</h2><p>New free greeting cards are coming soon. Save this page and visit again!</p></div><button onClick={()=>{navigator.clipboard?.writeText(location.href);setNotice('Site link copied!');setTimeout(()=>setNotice(''),3500)}}><Copy size={17}/> Copy website link</button></div></section></main>
-<footer><div className="shell footer"><div><a href="#top" className="logo">Golden Wishes<span>♡</span></a><p>Thoughtful greetings, shared with love.</p></div><div><strong>Explore</strong><button onClick={()=>choose('Birthday')}>Birthday cards</button><button onClick={()=>choose('For Her')}>For her</button><button onClick={()=>choose('For Him')}>For him</button></div><div><strong>Information</strong><a href="mailto:hello@example.com?subject=Golden%20Wishes%20question">Contact (set your email)</a><span>For personal use only</span></div></div><div className="shell copyright">© {new Date().getFullYear()} Golden Wishes · Made with care <span>Digital greetings for every occasion</span></div></footer>
-{selected&&<div className="overlay" onClick={()=>setSelected(null)}><div className="modal" onClick={e=>e.stopPropagation()}><button className="modalclose" onClick={()=>setSelected(null)} aria-label="Close"><X/></button><div className="modal-media">{selected.file?.endsWith('.mp4')?<video src={asset(selected.file)} controls autoPlay loop playsInline poster={asset(selected.img)}/>:selected.file?.endsWith('.gif')?<img src={asset(selected.file)} alt={selected.title}/>:<img src={asset(selected.img)} alt={selected.title}/>}</div><div className="modal-content"><div className="smallcap">{selected.ready?'FREE DIGITAL GREETING':'COMING SOON'}</div><h2>{selected.title}</h2><p>{selected.description}</p><div className="meta"><span><Check size={16}/> Digital file</span><span><Check size={16}/> Easy to share</span></div>{selected.ready?<button className="goldbutton" onClick={()=>download(selected)}><Download size={18}/> Download free {selected.format}</button>:<p className="coming">This design is a preview. The download will be added soon.</p>}</div></div></div>}
-{notice&&<div className="toast" role="status">{notice}</div>}</>}
-function Root(){const [hash,setHash]=useState(window.location.hash);React.useEffect(()=>{const change=()=>setHash(window.location.hash);window.addEventListener('hashchange',change);return ()=>window.removeEventListener('hashchange',change)},[]);return hash==='#/admin'?<Dashboard/>:<App/>}
-createRoot(document.getElementById('root')).render(<Root/>);
+
+function App() {
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("All");
+  const [cardType, setCardType] = useState("all");
+  const [selected, setSelected] = useState(null);
+
+  const [favs, setFavs] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("gw_favorites") || "[]");
+    } catch {
+      return [];
+    }
+  });
+
+  const [showFavorites, setShowFavorites] = useState(false);
+
+  useEffect(() => {
+    localStorage.setItem("gw_favorites", JSON.stringify(favs));
+  }, [favs]);
+
+  const [menu, setMenu] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [isPrivacyPage, setIsPrivacyPage] = useState(
+    () =>
+      window.location.pathname.replace(/\/$/, "") ===
+      `${import.meta.env.BASE_URL}privacy-policy`.replace(/\/$/, ""),
+  );
+  useEffect(() => {
+    const handlePopState = () => {
+      setIsPrivacyPage(
+        window.location.pathname.replace(/\/$/, "") ===
+          `${import.meta.env.BASE_URL}privacy-policy`.replace(/\/$/, ""),
+      );
+    };
+
+    window.addEventListener("popstate", handlePopState);
+
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+    };
+  }, []);
+  const getCardFromUrl = () => {
+    const base = import.meta.env.BASE_URL;
+    const path = window.location.pathname;
+
+    if (!path.startsWith(`${base}card/`)) return null;
+
+    const id = path.slice(`${base}card/`.length).replace(/\/$/, "");
+    return cards.find((card) => card.id === id) || null;
+  };
+  const openCard = (card) => {
+    const url = `${import.meta.env.BASE_URL}card/${card.id}/`;
+    window.history.pushState({}, "", url);
+    setActiveCard(card);
+    window.scrollTo(0, 0);
+  };
+
+  const closeCard = () => {
+    window.history.pushState({}, "", import.meta.env.BASE_URL);
+    setActiveCard(null);
+    window.scrollTo(0, 0);
+  };
+
+  const [activeCard, setActiveCard] = useState(getCardFromUrl);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setActiveCard(getCardFromUrl());
+    };
+
+    window.addEventListener("popstate", handlePopState);
+
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+    };
+  }, []);
+
+  const filtered = useMemo(
+    () =>
+      cards.filter(
+        (c) =>
+          (!showFavorites || favs.includes(c.id)) &&
+          (cardType === "all" || (c.type ?? "free") === cardType) &&
+          (category === "All" ||
+            c.category === category ||
+            c.audience === category) &&
+          `${c.title} ${c.description} ${c.audience}`
+            .toLowerCase()
+            .includes(search.toLowerCase()),
+      ),
+    [category, search, cardType, showFavorites, favs],
+  );
+
+  const choose = (name) => {
+    setCategory(name);
+    setMenu(false);
+    document.getElementById("explore")?.scrollIntoView({ behavior: "smooth" });
+  };
+  const toggle = (id) =>
+    setFavs((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  const download = (card) => {
+    if (!card.ready || card.type === "premium") return;
+    const a = document.createElement("a");
+    a.href = card.file;
+    a.download = card.file.split("/").pop();
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setNotice("Your download is starting. Enjoy sharing a little joy!");
+    setTimeout(() => setNotice(""), 4000);
+  };
+
+  const buyCard = (card) => {
+    if (!card.purchaseUrl) {
+      setNotice("This premium card is coming soon!");
+      setTimeout(() => setNotice(""), 3500);
+      return;
+    }
+
+    window.open(card.purchaseUrl, "_blank", "noopener,noreferrer");
+  };
+
+  if (activeCard) {
+    return (
+      <CardPage card={activeCard} onBack={closeCard} onDownload={download} />
+    );
+  }
+
+  if (isPrivacyPage) {
+    return <PrivacyPolicy />;
+  }
+
+  return (
+    <>
+      <header className="header">
+        <div className="shell nav">
+          <a className="logo" href="#top">
+            Golden Wishes<span>♡</span>
+          </a>
+          <nav className={menu ? "navlinks open" : "navlinks"}>
+            <a href="#top" onClick={() => setMenu(false)}>
+              Home
+            </a>
+            <button onClick={() => choose("Birthday")}>Birthday</button>
+            <button onClick={() => choose("For Her")}>For Her</button>
+            <button onClick={() => choose("For Him")}>For Him</button>
+            <a href="#how" onClick={() => setMenu(false)}>
+              How it works
+            </a>
+          </nav>
+          <div className="navright">
+            <button
+              aria-label={showFavorites ? "Show all cards" : "View saved cards"}
+              aria-pressed={showFavorites}
+              className={"iconbtn " + (showFavorites ? "saved" : "")}
+              onClick={() => {
+                setShowFavorites((prev) => !prev);
+                setCategory("All");
+                setCardType("all");
+                setSearch("");
+
+                document.getElementById("explore")?.scrollIntoView({
+                  behavior: "smooth",
+                });
+              }}
+            >
+              <Heart size={19} fill={showFavorites ? "currentColor" : "none"} />
+              {favs.length > 0 && <span className="count">{favs.length}</span>}
+            </button>
+
+            <button
+              className="mobilemenu"
+              onClick={() => setMenu(!menu)}
+              aria-label="Toggle menu"
+            >
+              {menu ? <X /> : <Menu />}
+            </button>
+            <button className="goldbutton navcta" onClick={() => choose("All")}>
+              Explore cards <ArrowRight size={16} />
+            </button>
+          </div>
+        </div>
+      </header>
+      <main id="top">
+        <section className="hero">
+          <div className="shell hero-inner">
+            <div className="hero-copy">
+              <div className="eyebrow">
+                <Sparkles size={14} /> A LITTLE JOY, DELIVERED DIGITALLY
+              </div>
+              <h1>
+                Beautiful digital greetings for <em>every moment.</em>
+              </h1>
+              <p>
+                Free animated cards to celebrate birthdays, share love, and make
+                someone smile — wherever they are.
+              </p>
+              <div className="searchbox">
+                <Search size={19} />
+                <input
+                  aria-label="Search greeting cards"
+                  placeholder="Search for a birthday card..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && choose("All")}
+                />
+                <button onClick={() => choose("All")}>
+                  Search <ArrowRight size={15} />
+                </button>
+              </div>
+              <div className="trending">
+                Popular:{" "}
+                {["Birthday", "For Him", "For Her"].map((x) => (
+                  <button key={x} onClick={() => choose(x)}>
+                    {x}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="hero-art">
+              <img
+                src={`${import.meta.env.BASE_URL}cards/gold-birthday.webp`}
+                alt="Golden birthday cake and balloons"
+              />
+              <div className="hero-glow" />
+              <div className="hero-sticker">
+                Send a little <span>magic ✨</span>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section className="categoryband">
+          <div className="shell categories">
+            {categories.map(({ name, icon: Icon }) => (
+              <button
+                className={category === name ? "category active" : "category"}
+                onClick={() => choose(name)}
+                key={name}
+              >
+                <span className="cat-icon">
+                  <Icon size={23} strokeWidth={1.65} />
+                </span>
+                <span>{name}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+        <section className="shell featured" id="explore">
+          <div className="section-head">
+            <div>
+              <div className="smallcap">MADE TO MAKE SOMEONE SMILE</div>
+
+              <h2>
+                {showFavorites ? "My Favorites" : "Find the perfect greeting"}
+                <span className="gold-dot">.</span>
+              </h2>
+
+              <p>Thoughtful cards, beautiful details, and easy sharing.</p>
+            </div>
+            <button
+              className="clear"
+              onClick={() => {
+                setCategory("All");
+                setSearch("");
+                setShowFavorites(false);
+                setCardType("all");
+              }}
+            >
+              View all cards <ArrowRight size={17} />
+            </button>
+          </div>
+          <div className="filterbar">
+            {["All", "Birthday", "For Her", "For Him"].map((x) => (
+              <button
+                className={category === x ? "filter active" : "filter"}
+                onClick={() => setCategory(x)}
+                key={x}
+              >
+                {x}
+              </button>
+            ))}
+          </div>
+          <div className="filterbar">
+            {[
+              { label: "All Cards", value: "all" },
+              { label: "Free Cards", value: "free" },
+              { label: "Premium Cards", value: "premium" },
+            ].map((item) => (
+              <button
+                key={item.value}
+                className={cardType === item.value ? "filter active" : "filter"}
+                onClick={() => setCardType(item.value)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <div className="cards">
+            {filtered.length ? (
+              filtered.map((c) => (
+                <article className="card" key={c.id}>
+                  <div className="card-media">
+                    <img src={c.img} alt={c.title} loading="lazy" />
+                    <button
+                      className="play"
+                      aria-label={`Preview ${c.title}`}
+                      onClick={() => setSelected(c)}
+                    >
+                      <Play size={23} fill="currentColor" />
+                    </button>
+                    <span className="media-badge">
+                      {c.type === "premium"
+                        ? "PREMIUM"
+                        : c.ready
+                          ? `FREE ${c.format}`
+                          : "COMING SOON"}
+                    </span>
+                  </div>
+                  <div className="card-info">
+                    <div>
+                      <h3>
+                        <button
+                          type="button"
+                          className="card-title-link"
+                          onClick={() => openCard(c)}
+                        >
+                          {c.title}
+                        </button>
+                      </h3>
+
+                      <p>
+                        {c.audience} · {c.category}
+                      </p>
+                    </div>
+                    <button
+                      aria-label="Save to favorites"
+                      className={
+                        "heart " + (favs.includes(c.id) ? "saved" : "")
+                      }
+                      onClick={() => toggle(c.id)}
+                    >
+                      <Heart
+                        size={20}
+                        fill={favs.includes(c.id) ? "currentColor" : "none"}
+                      />
+                    </button>
+                  </div>
+                </article>
+              ))
+            ) : (
+              <div className="empty">
+                <div className="empty">
+                  <Heart size={28} />
+
+                  <h3>
+                    {showFavorites
+                      ? "No saved cards yet"
+                      : "More wishes are on their way"}
+                  </h3>
+
+                  <p>
+                    {showFavorites
+                      ? "Tap the heart on any greeting card to save it here."
+                      : "Try another category to discover more greetings!"}
+                  </p>
+
+                  <button
+                    onClick={() => {
+                      setShowFavorites(false);
+                      setCategory("All");
+                      setCardType("all");
+                      setSearch("");
+                    }}
+                  >
+                    View all cards
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+        <LuxuryCollection />
+        <section className="shell promo">
+          <div className="promo-gift">🎁</div>
+          <div>
+            <div className="smallcap">SWEET MOMENTS, SIMPLE GESTURES</div>
+            <h2>Make someone’s day brighter</h2>
+            <p>
+              A beautiful greeting is just a click away. Discover, download, and
+              share the joy.
+            </p>
+          </div>
+          <button className="goldbutton" onClick={() => choose("All")}>
+            Explore free cards <ArrowRight size={17} />
+          </button>
+        </section>
+        <section className="how shell" id="how">
+          <div className="section-head center">
+            <div>
+              <div className="smallcap">SO EASY TO SHARE</div>
+              <h2>A little joy in three steps</h2>
+            </div>
+          </div>
+          <div className="steps">
+            <div>
+              <span>
+                <Search />
+              </span>
+              <h3>01. Find your card</h3>
+              <p>Browse our greetings and choose one that feels just right.</p>
+            </div>
+            <div>
+              <span>
+                <Download />
+              </span>
+              <h3>02. Download for free</h3>
+              <p>Save the available greeting file directly to your device.</p>
+            </div>
+            <div>
+              <span>
+                <Heart />
+              </span>
+              <h3>03. Share the love</h3>
+              <p>Send it on WhatsApp, Messenger, or your favorite app.</p>
+            </div>
+          </div>
+        </section>
+        <section className="newsletter">
+          <div className="shell newsletter-inner">
+            <Sparkles size={26} />
+            <div>
+              <h2>Little moments. Beautiful memories.</h2>
+              <p>
+                New free greeting cards are coming soon. Save this page and
+                visit again!
+              </p>
+            </div>
+            <button
+              onClick={() => {
+                navigator.clipboard?.writeText(location.href);
+                setNotice("Site link copied!");
+                setTimeout(() => setNotice(""), 3500);
+              }}
+            >
+              <Copy size={17} /> Copy website link
+            </button>
+          </div>
+        </section>
+      </main>
+      <footer>
+        <div className="shell footer">
+          <div>
+            <a href="#top" className="logo">
+              Golden Wishes<span>♡</span>
+            </a>
+            <p>Thoughtful greetings, shared with love.</p>
+          </div>
+          <div>
+            <strong>Explore</strong>
+            <button onClick={() => choose("Birthday")}>Birthday cards</button>
+            <button onClick={() => choose("For Her")}>For her</button>
+            <button onClick={() => choose("For Him")}>For him</button>
+          </div>
+          <div>
+            <strong>Information</strong>
+            <a href="mailto:goldenwishesa@gmail.com">Contact Us</a>
+            <a
+              href={`${import.meta.env.BASE_URL}privacy-policy/`}
+              onClick={(e) => {
+                e.preventDefault();
+
+                window.history.pushState(
+                  {},
+                  "",
+                  `${import.meta.env.BASE_URL}privacy-policy/`,
+                );
+
+                setIsPrivacyPage(true);
+                window.scrollTo(0, 0);
+              }}
+            >
+              Privacy Policy
+            </a>
+            <span>For personal use only</span>
+          </div>
+        </div>
+        <div className="shell copyright">
+          © {new Date().getFullYear()} Golden Wishes · Made with care{" "}
+          <span>Digital greetings for every occasion</span>
+        </div>
+      </footer>
+      {selected && (
+        <div className="overlay" onClick={() => setSelected(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <button
+              className="modalclose"
+              onClick={() => setSelected(null)}
+              aria-label="Close"
+            >
+              <X />
+            </button>
+            <div className="modal-media">
+              {selected.type === "premium" && selected.preview ? (
+                <video
+                  key={selected.id}
+                  src={selected.preview}
+                  poster={selected.img}
+                  controls
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  preload="metadata"
+                />
+              ) : (
+                <img src={selected.img} alt={selected.title} />
+              )}
+            </div>
+            <div className="modal-content">
+              <div className="smallcap">
+                {selected.type === "premium"
+                  ? "PREMIUM DIGITAL GREETING"
+                  : selected.ready
+                    ? "FREE DIGITAL GREETING"
+                    : "COMING SOON"}
+              </div>
+              <h2>{selected.title}</h2>
+              <p>{selected.description}</p>
+              <div className="meta">
+                <span>
+                  <Check size={16} /> Digital file
+                </span>
+                <span>
+                  <Check size={16} /> Easy to share
+                </span>
+              </div>
+              {selected.type === "premium" ? (
+                <button
+                  className="goldbutton"
+                  onClick={() => buyCard(selected)}
+                >
+                  <Gift size={18} />
+                  {selected.purchaseUrl
+                    ? `Buy Now – $${selected.price?.toFixed(2) ?? "4.99"}`
+                    : "Coming Soon"}
+                </button>
+              ) : selected.ready ? (
+                <button
+                  className="goldbutton"
+                  onClick={() => download(selected)}
+                >
+                  <Download size={18} />
+                  Download free {selected.format}
+                </button>
+              ) : (
+                <p className="coming">
+                  This design is a preview. The download will be added soon.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      {notice && (
+        <div className="toast" role="status">
+          {notice}
+        </div>
+      )}
+    </>
+  );
+}
+
+
+function Root() {
+  const [hash, setHash] = useState(window.location.hash);
+
+  useEffect(() => {
+    const handleHashChange = () => setHash(window.location.hash);
+    window.addEventListener("hashchange", handleHashChange);
+
+    return () =>
+      window.removeEventListener("hashchange", handleHashChange);
+  }, []);
+
+  if (hash === "#/admin") {
+    return <Dashboard />;
+  }
+
+  return (
+    <>
+      <App />
+      <CookieConsent />
+    </>
+  );
+}
+
+createRoot(document.getElementById("root")).render(<Root />);
