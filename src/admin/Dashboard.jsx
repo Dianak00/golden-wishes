@@ -896,7 +896,7 @@ function ProductAssets({product, productType, productTypeChanged, session, allow
      </section>
     </div>
    )}
-   <p className="gw-assets-note">Replace and delete are limited to administrator-managed draft assets. Product deletion and publishing are not available.</p>
+   <p className="gw-assets-note">Replace and delete are limited to administrator-managed draft assets. Product deletion is not available.</p>
   </section>
  );
 }
@@ -1070,27 +1070,24 @@ function ProductPreview({fallbackProduct, session, allowed, onEdit, onReviewed})
   return <p className="gw-preview-placeholder">This asset type cannot be displayed inline.</p>;
  }
 
- async function reviewDraft(decision) {
+ async function publishDraft() {
   if (reviewing || !product || storedAssetOperations(product.id).length) {
    setError('Resolve pending asset operations before reviewing.');
    return;
   }
-  if (!window.confirm(decision === 'approved'
-   ? 'Approve this exact draft and queue website publication? Nothing is published immediately.'
-   : 'Reject this draft? It will remain private and cannot be edited until reopened.')) return;
+  if (!window.confirm('Approve and publish this exact free greeting on the public Golden Wishes website? All three associated files will be downloadable.')) return;
   setReviewing(true);
   setError('');
   try {
    await assertAdministrator(session, allowed);
-   const {data, error: reviewError} = await supabase.rpc('gw_review_draft', {
+   const {data, error: reviewError} = await supabase.rpc('gw_publish_free', {
     p_product_id: product.id, p_expected_updated_at: product.updated_at,
     p_expected_assets: assets.map(({id, storage_path, file_name, file_type, file_size, asset_role}) =>
      ({id, storage_path, file_name, file_type, file_size, asset_role})).sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-    p_decision: decision,
    });
    if (reviewError) throw reviewError;
-   if (data?.status !== decision) throw new Error('Review result is uncertain; reload the product list before trying again.');
-   onReviewed(decision);
+   if (data?.status !== 'published') throw new Error('Publication result is uncertain; reload the product list before trying again.');
+   onReviewed('published');
   } catch (err) {
    setError(err?.message || 'Review failed or was interrupted. Reload the product list before retrying.');
   } finally { setReviewing(false); }
@@ -1170,13 +1167,12 @@ function ProductPreview({fallbackProduct, session, allowed, onEdit, onReviewed})
       </section>
      </div>
      <ProductReadiness product={product} assets={assets} />
-     {import.meta.env.VITE_PRODUCT_REVIEW_MODE === 'enabled' && (
+     {import.meta.env.VITE_PRODUCT_REVIEW_MODE === 'enabled' && product.status === 'draft' && (
       <section className="gw-readiness">
-       <h3>Review draft</h3>
-       <p>Approval records this exact version and queues website publication. Files remain private until a publishing worker is connected.</p>
+       <h3>Publish greeting</h3>
+       <p>Free GIF and MP4 greetings only. Confirming publishes this exact draft and its three associated files on Golden Wishes. Premium products remain private.</p>
        <div className="gw-row-actions">
-        <button type="button" disabled={reviewing} onClick={() => reviewDraft('approved')}>{reviewing ? 'Reviewing…' : 'Approve & queue'}</button>
-        <button type="button" className="gw-secondary" disabled={reviewing} onClick={() => reviewDraft('rejected')}>Reject</button>
+        <button type="button" disabled={reviewing || product.access_type !== 'free' || Number(product.price) !== 0 || !['GIF','MP4'].includes(product.product_type) || assets.length !== 3 || !['cover','preview','product'].every(role => assets.some(a => a.asset_role === role))} onClick={publishDraft}>{reviewing ? 'Publishing…' : 'Approve & Publish'}</button>
        </div>
       </section>
      )}
@@ -1551,7 +1547,7 @@ export default function Dashboard() {
     ) : !allowed ? <p role="alert">Access denied. Administrator permission is required.</p> : (
      <>
       <div className="gw-dashboard-heading">
-       <div><h2>Product overview</h2><p>Private workspace · Publishing is not enabled.</p></div>
+       <div><h2>Product overview</h2><p>Private workspace · Website publication requires explicit approval.</p></div>
        <button onClick={() => openEditor({mode: 'create'})}>Create Draft</button>
       </div>
       <div className="gw-stats">
@@ -1569,7 +1565,7 @@ export default function Dashboard() {
         session={session}
         allowed={allowed}
         onEdit={product => openEditor({mode: 'edit', product})}
-        onReviewed={decision => { setEditor(null); setSuccess(decision === 'approved' ? 'Approved. Website publication queued, not yet published.' : 'Draft rejected.'); setRefreshKey(n => n + 1); }}
+        onReviewed={decision => { setEditor(null); setSuccess(decision === 'published' ? 'Greeting published on Golden Wishes.' : 'Review completed.'); setRefreshKey(n => n + 1); }}
        />
       )}
       {editor && editor.mode !== 'preview' && (
