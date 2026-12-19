@@ -1,0 +1,7 @@
+FROM python:3.11-slim-bookworm
+ENV PYTHONUNBUFFERED=1 HF_HUB_DISABLE_TELEMETRY=1 HF_HUB_DISABLE_XET=1 OMP_NUM_THREADS=4
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core fonts-dejavu-extra libgomp1 && rm -rf /var/lib/apt/lists/*
+RUN python -m pip install --no-cache-dir openvino-genai==2025.4.0.0 huggingface-hub==0.34.4 Pillow==11.3.0
+RUN python -c "import openvino_genai; from openvino import Core; print(Core().available_devices)"
+COPY generate.py photo_render.py ai_generate.py /app/
+ENTRYPOINT ["python", "/app/ai_generate.py"]
