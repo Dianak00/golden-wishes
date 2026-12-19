@@ -956,13 +956,14 @@ function ProductReadiness({product, assets}) {
  );
 }
 
-function ProductPreview({fallbackProduct, session, allowed, onEdit}) {
+function ProductPreview({fallbackProduct, session, allowed, onEdit, onReviewed}) {
  const [product, setProduct] = useState(null);
  const [assets, setAssets] = useState([]);
  const [selectedAssetIds, setSelectedAssetIds] = useState({cover: '', preview: ''});
  const [signedUrls, setSignedUrls] = useState({});
  const [loading, setLoading] = useState(true);
  const [linkingRole, setLinkingRole] = useState('');
+ const [reviewing, setReviewing] = useState(false);
  const [error, setError] = useState('');
 
  useEffect(() => {
@@ -1069,6 +1070,32 @@ function ProductPreview({fallbackProduct, session, allowed, onEdit}) {
   return <p className="gw-preview-placeholder">This asset type cannot be displayed inline.</p>;
  }
 
+ async function reviewDraft(decision) {
+  if (reviewing || !product || storedAssetOperations(product.id).length) {
+   setError('Resolve pending asset operations before reviewing.');
+   return;
+  }
+  if (!window.confirm(decision === 'approved'
+   ? 'Approve this exact draft and queue website publication? Nothing is published immediately.'
+   : 'Reject this draft? It will remain private and cannot be edited until reopened.')) return;
+  setReviewing(true);
+  setError('');
+  try {
+   await assertAdministrator(session, allowed);
+   const {data, error: reviewError} = await supabase.rpc('gw_review_draft', {
+    p_product_id: product.id, p_expected_updated_at: product.updated_at,
+    p_expected_assets: assets.map(({id, storage_path, file_name, file_type, file_size, asset_role}) =>
+     ({id, storage_path, file_name, file_type, file_size, asset_role})).sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    p_decision: decision,
+   });
+   if (reviewError) throw reviewError;
+   if (data?.status !== decision) throw new Error('Review result is uncertain; reload the product list before trying again.');
+   onReviewed(decision);
+  } catch (err) {
+   setError(err?.message || 'Review failed or was interrupted. Reload the product list before retrying.');
+  } finally { setReviewing(false); }
+ }
+
  const coverAssets = assets.filter(asset => asset.asset_role === 'cover');
  const previewAssets = assets.filter(asset => asset.asset_role === 'preview');
  const productFiles = assets.filter(asset => asset.asset_role === 'product');
@@ -1143,6 +1170,16 @@ function ProductPreview({fallbackProduct, session, allowed, onEdit}) {
       </section>
      </div>
      <ProductReadiness product={product} assets={assets} />
+     {import.meta.env.VITE_PRODUCT_REVIEW_MODE === 'enabled' && (
+      <section className="gw-readiness">
+       <h3>Review draft</h3>
+       <p>Approval records this exact version and queues website publication. Files remain private until a publishing worker is connected.</p>
+       <div className="gw-row-actions">
+        <button type="button" disabled={reviewing} onClick={() => reviewDraft('approved')}>{reviewing ? 'Reviewing…' : 'Approve & queue'}</button>
+        <button type="button" className="gw-secondary" disabled={reviewing} onClick={() => reviewDraft('rejected')}>Reject</button>
+       </div>
+      </section>
+     )}
      <button type="button" className="gw-secondary" onClick={() => onEdit(product)}>Back to Edit Draft</button>
     </>
    )}
@@ -1532,6 +1569,7 @@ export default function Dashboard() {
         session={session}
         allowed={allowed}
         onEdit={product => openEditor({mode: 'edit', product})}
+        onReviewed={decision => { setEditor(null); setSuccess(decision === 'approved' ? 'Approved. Website publication queued, not yet published.' : 'Draft rejected.'); setRefreshKey(n => n + 1); }}
        />
       )}
       {editor && editor.mode !== 'preview' && (
