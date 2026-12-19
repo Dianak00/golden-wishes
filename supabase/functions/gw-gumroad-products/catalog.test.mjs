@@ -50,3 +50,9 @@ test('refuses foreign pagination URL',async()=>{
  const result=await loadCatalog(async()=>{calls++;return json({success:true,products:[{id:'a'}],next_page_url:'https://evil.test/v2/products?page_key=x'});},'secret');
  assert.equal(calls,1);assert.equal(result.truncated,true);
 });
+
+test('normalizes public cover, plain description and product tags without private metadata',()=>{
+ const {products:[p]}=normalizeCatalog({success:true,products:[{id:'x',thumbnail_url:'https://public-files.gumroad.com/cover',description:'<p>My greeting</p>',tags:['gift'],email:'private',file_url:'private'}]});
+ assert.equal(p.image_url,'https://public-files.gumroad.com/cover');assert.equal(p.description,'My greeting');assert.deepEqual(p.tags,['gift']);assert.equal(p.email,undefined);assert.equal(p.file_url,undefined);
+ const {products:[bad]}=normalizeCatalog({success:true,products:[{id:'y',thumbnail_url:'https://public-files.gumroad.com/img?token=abc'}]});assert.equal(bad.image_url,undefined);
+});
