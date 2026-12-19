@@ -21,6 +21,30 @@ export function normalizeCatalog(data) {
   url:safeUrl(p.short_url)
  })),truncated:data.products.length>200 || Boolean(data.next_page_url || data.next_page_key)};
 }
+// Keep the API endpoint fixed; never follow a returned URL with credentials.
+export async function loadCatalog(call, token) {
+ const endpoint='https://api.gumroad.com/v2/products';
+ const products=new Map(), seen=new Set();
+ let cursor=null;
+ for(let page=0;page<20;page++){
+  const url=new URL(endpoint);
+  if(cursor)url.searchParams.set('page_key',cursor);
+  const response=await call(url.href,{method:'GET',headers:{Authorization:'Bearer '+token,Accept:'application/json'}});
+  if(!response.ok)throw new Error('catalog_unavailable');
+  const raw=await response.json(), normalized=normalizeCatalog(raw);
+  for(const p of normalized.products)if(!products.has(p.id)&&products.size<200)products.set(p.id,p);
+  if(products.size>=200 || raw.products.length>200)return {products:[...products.values()],truncated:normalized.truncated || raw.products.length>200 || products.size===200};
+  if(!normalized.truncated)return {products:[...products.values()],truncated:false};
+  let next=raw.next_page_key;
+  if(!next && typeof raw.next_page_url==='string'){
+   const u=new URL(raw.next_page_url,endpoint);
+   if(u.origin===new URL(endpoint).origin && u.pathname==='/v2/products')next=u.searchParams.get('page_key');
+  }
+  if(typeof next!=='string'||!next||next.length>4096||seen.has(next))return {products:[...products.values()],truncated:true};
+  seen.add(next);cursor=next;
+ }
+ return {products:[...products.values()],truncated:true};
+}
 export function createHandler(env, request=fetch) {
  const call = (url, options) => request(url,{...options,redirect:'error',signal:AbortSignal.timeout(12000)});
  return async req=>{
@@ -40,9 +64,7 @@ export function createHandler(env, request=fetch) {
    if(!admin.ok || await admin.json()!==true)return reply(403,{error:'forbidden'});
    const token=env('GUMROAD_ACCESS_TOKEN');
    if(!token)return reply(200,{configured:false,products:[]});
-   const result=await call('https://api.gumroad.com/v2/products',{method:'GET',headers:{Authorization:'Bearer '+token,Accept:'application/json'}});
-   if(!result.ok)return reply(502,{error:'catalog_unavailable'});
-   return reply(200,{configured:true,...normalizeCatalog(await result.json())});
+   return reply(200,{configured:true,...await loadCatalog(call,token)});
   } catch {return reply(502,{error:'catalog_unavailable'});}
  };
 }
