@@ -6,6 +6,7 @@ import {
  pendingAssetFileName,
 } from './assetOperationLabels';
 import './admin.css';
+import {prepareMarketing} from './marketingPreparation';
 
 const PRODUCT_FIELDS = 'id,title,slug,description,category,audience,product_type,access_type,price,currency,status,seo_title,seo_description,keywords,created_at,updated_at';
 const ASSET_FIELDS = 'id,product_id,file_name,file_type,storage_path,file_size,asset_role,created_at';
@@ -956,6 +957,42 @@ function ProductReadiness({product, assets}) {
  );
 }
 
+function MarketingPreparation({product}) {
+ const draft = prepareMarketing(product);
+ const [feedback, setFeedback] = useState('');
+ async function copy(value, label) {
+  try {
+   await navigator.clipboard.writeText(value);
+   setFeedback(label + ' copied.');
+  } catch {
+   setFeedback('Clipboard unavailable. Select and copy the text manually.');
+  }
+ }
+ const fields = [
+  {label: 'Pinterest title', value: draft.pinterest.title},
+  {label: 'Pinterest description', value: draft.pinterest.description},
+  {label: 'Gumroad title', value: draft.gumroad.title},
+  {label: 'Gumroad description', value: draft.gumroad.description},
+  {label: 'Gumroad price', value: [draft.gumroad.price, draft.gumroad.currency].filter(Boolean).join(' ')},
+  {label: 'Gumroad tags', value: draft.gumroad.keywords},
+ ];
+ return (
+  <section className="gw-readiness" aria-label="Marketing preparation">
+   <h3>Marketing preparation</h3>
+   <p>Copy saved product information for Pinterest and Gumroad. Nothing is sent or published. Add the final public destination link only when it is available and approved.</p>
+   {fields.map(({label, value}) => (
+    <div key={label} style={{marginBottom: '12px'}}>
+     <label style={{display: 'block'}}>{label}
+      <textarea readOnly value={value} rows={label.endsWith('description') ? 3 : 1} style={{display: 'block', width: '100%'}} />
+     </label>
+     <button type="button" className="gw-secondary gw-compact-button" disabled={!value} onClick={() => copy(value, label)}>Copy</button>
+    </div>
+   ))}
+   <p role="status">{feedback}</p>
+  </section>
+ );
+}
+
 function ProductPreview({fallbackProduct, session, allowed, onEdit, onReviewed}) {
  const [product, setProduct] = useState(null);
  const [assets, setAssets] = useState([]);
@@ -1167,6 +1204,7 @@ function ProductPreview({fallbackProduct, session, allowed, onEdit, onReviewed})
       </section>
      </div>
      <ProductReadiness product={product} assets={assets} />
+     <MarketingPreparation key={product.id} product={product} />
      {import.meta.env.VITE_PRODUCT_REVIEW_MODE === 'enabled' && product.status === 'draft' && (
       <section className="gw-readiness">
        <h3>Publish greeting</h3>
