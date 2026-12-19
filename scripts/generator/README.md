@@ -1,4 +1,4 @@
-# Golden Wishes offline generator (v1)
+# Golden Wishes offline generator (v2)
 
 Creates 1–2 finished original, template-based animated greeting cards per day.
 No AI API, web request, database credentials, external artwork, or paid subscription.
@@ -12,7 +12,7 @@ powershell -ExecutionPolicy Bypass -File ".\scripts\generator\run.ps1"
 The initial Docker build downloads Debian packages; rendering itself runs without networking.
 Each folder in %USERPROFILE%\GoldenWishes_Generated contains product.json with draft
 metadata and three checksum-verified assets: cover PNG, preview MP4, product GIF.
-No music; vertical 720x1080; 6 seconds; GIF loops. Existing dated folders are verified,
+No music; vertical 720x1080; 6 seconds; GIF loops. Version two uses detailed illustrated scenes, snow, twinkling lights and animated fireworks. Output folder names end in -v2, so earlier products are preserved. Existing dated folders are verified,
 not overwritten. Product metadata is intended for a future Studio import feature.
 
 To optionally register daily generation for 10:00 Windows local time while signed in:
