@@ -117,7 +117,7 @@ export default function PinterestCalendar({products}) {
    <thead><tr><th>Proposed time</th><th>Pin</th><th>Board</th><th>Destination</th><th>Action</th></tr></thead>
    <tbody>{plans.map(p=><tr key={p.id}>
     <td>{new Date(p.scheduled_at).toLocaleString()} {new Date(p.scheduled_at)<=new Date()?' (past due)':''}</td>
-    <td>{p.title}<small style={{display:'block'}}>{p.gumroad_product_name || products.find(x=>x.id===p.product_id)?.title || 'Linked product'}</small>{p.gumroad_product_id&&<small style={{display:'block'}}>{p.pin_image_url?'Cover saved':'Cover not selected'}</small></td>
+    <td>{p.title}<small style={{display:'block'}}>{p.gumroad_product_name || products.find(x=>x.id===p.product_id)?.title || 'Linked product'}</small>{p.gumroad_product_id&&<small style={{display:'block'}}>{p.pin_image_url?'Cover saved':'Cover not selected'}</small>}</td>
     <td>{p.board_name}</td><td>{p.destination==='website'?'Website':validGumroadUrl(p.destination_url)?<a href={p.destination_url} target="_blank" rel="noopener noreferrer">Gumroad</a>:'Gumroad'}</td>
     <td><button type="button" className="gw-secondary gw-compact-button" disabled={busy} onClick={()=>cancel(p.id)}>Cancel plan</button></td>
    </tr>)}</tbody>
