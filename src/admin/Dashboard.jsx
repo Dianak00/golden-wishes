@@ -8,6 +8,7 @@ import {
 import './admin.css';
 import {prepareMarketing} from './marketingPreparation';
 import PinterestCalendar from './PinterestCalendar';
+import GumroadCatalog from './GumroadCatalog';
 
 const PRODUCT_FIELDS = 'id,title,slug,description,category,audience,product_type,access_type,price,currency,status,seo_title,seo_description,keywords,created_at,updated_at';
 const ASSET_FIELDS = 'id,product_id,file_name,file_type,storage_path,file_size,asset_role,created_at';
@@ -1417,6 +1418,7 @@ export default function Dashboard() {
  const [refreshKey, setRefreshKey] = useState(0);
  const [editor, setEditor] = useState(null);
  const [showPinterest, setShowPinterest] = useState(false);
+ const [showGumroad, setShowGumroad] = useState(false);
 
  useEffect(() => {
   let active = true;
@@ -1613,6 +1615,7 @@ export default function Dashboard() {
        <div><h2>Product overview</h2><p>Private workspace · Website publication requires explicit approval.</p></div>
        <div className="gw-row-actions">
         {import.meta.env.VITE_PINTEREST_PLANNING_MODE === 'enabled' && <button type="button" className="gw-secondary" aria-expanded={showPinterest} onClick={()=>setShowPinterest(v=>!v)}>{showPinterest?'Close Pinterest calendar':'Pinterest calendar'}</button>}
+        {import.meta.env.VITE_GUMROAD_READ_MODE === 'enabled' && <button type="button" className="gw-secondary" aria-expanded={showGumroad} onClick={()=>setShowGumroad(v=>!v)}>{showGumroad?'Close Gumroad catalog':'Gumroad catalog'}</button>}
         <button onClick={() => openEditor({mode: 'create'})}>Create Draft</button>
        </div>
       </div>
@@ -1625,6 +1628,7 @@ export default function Dashboard() {
        ].map(([label, count]) => <section key={label}><small>{label}</small><strong>{count}</strong></section>)}
       </div>
       {import.meta.env.VITE_PINTEREST_PLANNING_MODE === 'enabled' && showPinterest && <PinterestCalendar products={products} />}
+      {import.meta.env.VITE_GUMROAD_READ_MODE === 'enabled' && showGumroad && <GumroadCatalog />}
       <p>Showing up to 100 newest products.</p>
       {editor?.mode === 'preview' && (
        <ProductPreview
