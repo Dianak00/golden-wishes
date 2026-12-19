@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createHandler,normalizeCatalog} from './catalog.mjs';
+import {createHandler,normalizeCatalog,loadCatalog} from './catalog.mjs';
 const env=k=>({SUPABASE_URL:'https://project.example',SUPABASE_ANON_KEY:'anon',GUMROAD_ACCESS_TOKEN:'secret'})[k];
 const req=(token='test')=>new Request('https://example.com',{method:'POST',headers:token?{Authorization:'Bearer '+token}:{}});
 const json=x=>Response.json(x);
@@ -34,4 +34,19 @@ test('missing secret never reaches Gumroad',async()=>{
 test('filters malformed and unsafe links',()=>{
  assert.equal(normalizeCatalog({success:true,products:[{id:'x',short_url:'https://gumroad.com.evil.test/'}]}).products[0].url,null);
  assert.throws(()=>normalizeCatalog({success:false,products:[]}));
+});
+
+test('follows page keys using only fixed API endpoint; removes duplicates',async()=>{
+ const urls=[];
+ const result=await loadCatalog(async(url,options)=>{
+  urls.push(url);assert.equal(options.method,'GET');assert.equal(options.headers.Authorization,'Bearer secret');
+  return json(urls.length===1?{success:true,products:[{id:'a'}],next_page_key:'x&y'}:{success:true,products:[{id:'a'},{id:'b'}]});
+ },'secret');
+ assert.equal(urls[1],'https://api.gumroad.com/v2/products?page_key=x%26y');
+ assert.deepEqual(result.products.map(p=>p.id),['a','b']);assert.equal(result.truncated,false);
+});
+test('refuses foreign pagination URL',async()=>{
+ let calls=0;
+ const result=await loadCatalog(async()=>{calls++;return json({success:true,products:[{id:'a'}],next_page_url:'https://evil.test/v2/products?page_key=x'});},'secret');
+ assert.equal(calls,1);assert.equal(result.truncated,true);
 });
