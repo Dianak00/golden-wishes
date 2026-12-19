@@ -1410,6 +1410,7 @@ export default function Dashboard() {
  const [success, setSuccess] = useState('');
  const [busy, setBusy] = useState(false);
  const [saving, setSaving] = useState(false);
+ const [withdrawingId, setWithdrawingId] = useState(null);
  const [products, setProducts] = useState([]);
  const [loading, setLoading] = useState(false);
  const [refreshKey, setRefreshKey] = useState(0);
@@ -1559,6 +1560,28 @@ export default function Dashboard() {
   }
  }
 
+ async function withdrawGreeting(product) {
+  if (withdrawingId || editor || !product || product.status !== 'published') return;
+  if (!window.confirm('Withdraw this greeting from the public Golden Wishes catalog? The files and approval history will remain. Previously issued download links can remain usable until they expire. This does not retract any external posts.')) return;
+  setWithdrawingId(product.id);
+  setError('');
+  setSuccess('');
+  try {
+   await assertAdministrator(session, allowed);
+   const {data, error: withdrawError} = await supabase.rpc('gw_unpublish_free', {
+    p_product_id: product.id, p_expected_updated_at: product.updated_at,
+   });
+   if (withdrawError) throw withdrawError;
+   if (data?.status !== 'draft' || data?.product_id !== product.id) throw new Error('Withdrawal result is uncertain. Check the refreshed product list.');
+   setSuccess('Greeting withdrawn from the website; the draft and its files are retained.');
+  } catch (err) {
+   setError(err?.message || 'Withdrawal was interrupted. Check the refreshed product list before retrying.');
+  } finally {
+   setWithdrawingId(null);
+   setRefreshKey(n => n + 1);
+  }
+ }
+
  function openEditor(nextEditor) {
   setError('');
   setSuccess('');
@@ -1632,6 +1655,9 @@ export default function Dashboard() {
             <td>{product.price} {product.currency}</td>
             <td>{product.status}</td>
             <td>
+             {import.meta.env.VITE_PRODUCT_UNPUBLISH_MODE === 'enabled' && product.status === 'published' && product.access_type === 'free' && ['GIF','MP4'].includes(product.product_type) && (
+              <button type="button" className="gw-secondary gw-compact-button" disabled={Boolean(withdrawingId || editor || saving || loading)} onClick={() => withdrawGreeting(product)}>{withdrawingId === product.id ? 'Withdrawing…' : 'Unpublish'}</button>
+             )}
              {product.status === 'draft' && (
               <div className="gw-row-actions">
                <button type="button" className="gw-compact-button" onClick={() => openEditor({mode: 'preview', product})}>Preview Product</button>
