@@ -1,0 +1,31 @@
+# Golden Wishes offline generator (v1)
+
+Creates 1–2 finished original, template-based animated greeting cards per day.
+No AI API, web request, database credentials, external artwork, or paid subscription.
+No products or Pins are uploaded or published. The assets remain local until reviewed.
+The limited design/copy library is a first version, not a generative AI art model.
+
+On Windows, start Docker Desktop. From the repo root, run:
+```powershell
+powershell -ExecutionPolicy Bypass -File ".\scripts\generator\run.ps1"
+```
+The initial Docker build downloads Debian packages; rendering itself runs without networking.
+Each folder in %USERPROFILE%\GoldenWishes_Generated contains product.json with draft
+metadata and three checksum-verified assets: cover PNG, preview MP4, product GIF.
+No music; vertical 720x1080; 6 seconds; GIF loops. Existing dated folders are verified,
+not overwritten. Product metadata is intended for a future Studio import feature.
+
+To optionally register daily generation for 10:00 Windows local time while signed in:
+```powershell
+powershell -ExecutionPolicy Bypass -File ".\scripts\generator\run.ps1" -Schedule -Time 10:00 -Count 2
+```
+The script also runs immediately. Windows must be on, user signed in and Docker running.
+Missed execution attempts run when available; days entirely missed are not backfilled.
+Task Scheduler has the job's exit result. The scheduled scripts are copied outside the
+worktree so branch switching does not break the job.
+Disable through Windows Task Scheduler or:
+```powershell
+Disable-ScheduledTask -TaskName 'Golden Wishes Generator'
+```
+Use -Build to rebuild the local Docker image, -Date YYYY-MM-DD for a specific day.
+No change to main, database, live website or Gumroad/Pinterest accounts is needed.
