@@ -7,7 +7,7 @@ param(
     [string]$Time = '10:00'
 )
 $ErrorActionPreference = 'Stop'
-$Tag = 'golden-wishes-generator:v1'
+$Tag = 'golden-wishes-generator:v2'
 docker info --format '{{.ServerVersion}}'
 if ($LASTEXITCODE -ne 0) { throw 'Start Docker Desktop and try again.' }
 $image = docker image ls --filter "reference=$Tag" --format '{{.Repository}}:{{.Tag}}'
@@ -24,7 +24,7 @@ Write-Host "Generated products: $OutputDir"
 if ($Schedule) {
     $at = [datetime]::ParseExact($Time,'HH:mm',[Globalization.CultureInfo]::InvariantCulture)
     # The scheduled job uses the same pinned local image and never publishes.
-    $installed = Join-Path $env:LOCALAPPDATA 'GoldenWishes\generator-v1'
+    $installed = Join-Path $env:LOCALAPPDATA 'GoldenWishes\generator-v2'
     New-Item -ItemType Directory -Force -Path $installed | Out-Null
     if ($PSScriptRoot -ne $installed) {
         Copy-Item (Join-Path $PSScriptRoot 'run.ps1'),(Join-Path $PSScriptRoot 'generate.py'),(Join-Path $PSScriptRoot 'Dockerfile') -Destination $installed -Force
