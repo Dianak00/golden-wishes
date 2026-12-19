@@ -27,7 +27,8 @@ import {
   Copy,
 } from "lucide-react";
 import "./style.css";
-import { cards } from "./cards";
+import { cards as staticCards } from "./cards";
+import { fetchPublishedCards, freshPublishedDownload } from "./publishedCards.js";
 const categories = [
   { name: "Birthday", icon: Cake },
   { name: "For Her", icon: Flower2 },
@@ -43,6 +44,16 @@ function App() {
   const [category, setCategory] = useState("All");
   const [cardType, setCardType] = useState("all");
   const [selected, setSelected] = useState(null);
+  const [publishedCards, setPublishedCards] = useState([]);
+  useEffect(() => {
+    if (import.meta.env.VITE_PRODUCT_REVIEW_MODE !== "enabled") return;
+    let alive = true;
+    const refresh = () => fetchPublishedCards().then(items => { if (alive) setPublishedCards(items); }).catch(() => {});
+    refresh();
+    const timer = setInterval(refresh, 10 * 60 * 1000);
+    return () => { alive = false; clearInterval(timer); };
+  }, []);
+  const cards = useMemo(() => [...publishedCards, ...staticCards], [publishedCards]);
 
   const [favs, setFavs] = useState(() => {
     try {
@@ -89,6 +100,7 @@ function App() {
     return cards.find((card) => card.id === id) || null;
   };
   const openCard = (card) => {
+    if (card.dynamic) { setSelected(card); return; }
     const url = `${import.meta.env.BASE_URL}card/${card.id}/`;
     window.history.pushState({}, "", url);
     setActiveCard(card);
@@ -128,7 +140,7 @@ function App() {
             .toLowerCase()
             .includes(search.toLowerCase()),
       ),
-    [category, search, cardType, showFavorites, favs],
+    [cards, category, search, cardType, showFavorites, favs],
   );
 
   const choose = (name) => {
@@ -140,11 +152,14 @@ function App() {
     setFavs((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
     );
-  const download = (card) => {
+  const download = async (card) => {
     if (!card.ready || card.type === "premium") return;
+    let url;
+    try { url = card.dynamic ? await freshPublishedDownload(card) : card.file; }
+    catch { setNotice("Download unavailable. Please refresh and try again."); setTimeout(() => setNotice(""), 4000); return; }
     const a = document.createElement("a");
-    a.href = card.file;
-    a.download = card.file.split("/").pop();
+    a.href = url;
+    a.download = card.dynamic ? card.fileName : card.file.split("/").pop();
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -542,7 +557,7 @@ function App() {
               <X />
             </button>
             <div className="modal-media">
-              {selected.type === "premium" && selected.preview ? (
+              {((selected.type === "premium" && selected.preview) || (selected.dynamic && selected.previewMime === "video/mp4" && selected.preview)) ? (
                 <video
                   key={selected.id}
                   src={selected.preview}
@@ -555,7 +570,7 @@ function App() {
                   preload="metadata"
                 />
               ) : (
-                <img src={selected.img} alt={selected.title} />
+                <img src={selected.dynamic ? selected.preview || selected.img : selected.img} alt={selected.title} />
               )}
             </div>
             <div className="modal-content">
