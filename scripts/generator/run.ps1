@@ -27,7 +27,7 @@ if ($Schedule) {
     $installed = Join-Path $env:LOCALAPPDATA 'GoldenWishes\generator-v2'
     New-Item -ItemType Directory -Force -Path $installed | Out-Null
     if ($PSScriptRoot -ne $installed) {
-        Copy-Item (Join-Path $PSScriptRoot 'run.ps1'),(Join-Path $PSScriptRoot 'generate.py'),(Join-Path $PSScriptRoot 'Dockerfile') -Destination $installed -Force
+        Copy-Item (Join-Path $PSScriptRoot 'run.ps1'),(Join-Path $PSScriptRoot 'generate.py'),(Join-Path $PSScriptRoot 'photo_render.py'),(Join-Path $PSScriptRoot 'Dockerfile') -Destination $installed -Force
     }
     $script = Join-Path $installed 'run.ps1'
     $arg = "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -Count $Count -OutputDir `"$OutputDir`""
