@@ -14,7 +14,7 @@ BEGIN
   ext := CASE WHEN role_name='product' THEN 'gif' ELSE 'png' END;
   path := pid::text||'/'||role_name||'/'||gen_random_uuid()::text||'.'||ext;
   INSERT INTO storage.objects(bucket_id,name,owner_id,metadata)
-  VALUES('private-products',path,uid::text,jsonb_build_object('size',100,'mimetype',mime));
+  VALUES('private-products',path,uid::text,jsonb_build_object('size',100,'contentLength',100,'mimetype',mime));
   INSERT INTO public.assets(product_id,file_name,file_type,storage_path,file_size,asset_role)
   VALUES(pid,'local-test.'||ext,mime,path,100,role_name);
  END LOOP;
