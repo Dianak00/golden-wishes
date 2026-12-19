@@ -1,8 +1,9 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {supabase} from '../lib/supabase';
 import {newPinDraft,pinPlanPayload,newGumroadPinDraft,validGumroadUrl} from './pinPlanning';
+import GumroadBatchPlanner,{PinPreview} from './GumroadBatchPlanner';
 
-const FIELDS = 'id,product_id,title,description,board_name,destination,scheduled_at,status,gumroad_product_id,gumroad_product_name,destination_url';
+const FIELDS = 'id,product_id,title,description,board_name,destination,scheduled_at,status,gumroad_product_id,gumroad_product_name,destination_url,pin_image_url';
 export default function PinterestCalendar({products}) {
  const [form,setForm]=useState(()=>newPinDraft());
  const [source,setSource]=useState('website');
@@ -92,7 +93,7 @@ export default function PinterestCalendar({products}) {
      {source==='gumroad'?<>
       <button type="button" disabled={gumBusy} onClick={loadGumroad}>{gumBusy?'Loading…':'Refresh Gumroad listings'}</button>
       <label className="gw-field-full">Gumroad product<select required value={form.gumroad_product_id||''} onChange={e=>chooseGumroad(e.target.value)}><option value="">Choose a published listing</option>{gumroad.map(p=><option key={p.id} value={p.id}>{p.name} {p.price}</option>)}</select></label>
-      {form.destination_url&&<label className="gw-field-full">Purchase link<input readOnly value={form.destination_url}/></label>}
+      {form.destination_url&&<><label className="gw-field-full">Purchase link<input readOnly value={form.destination_url}/></label><label className="gw-field-full">Public Gumroad image URL<input maxLength={1000} value={form.pin_image_url||''} onChange={e=>change('pin_image_url',e.target.value)} placeholder="https://public-files.gumroad.com/…"/></label></>}
      </>:<label className="gw-field-full">Product<select required value={form.product_id} onChange={e=>choose(e.target.value)}>
       <option value="">Choose a product</option>
       {candidates.map(p=><option key={p.id} value={p.id}>{p.title} ({p.status})</option>)}
@@ -105,16 +106,18 @@ export default function PinterestCalendar({products}) {
      </select></label>
      <label>Proposed date and time<input type="datetime-local" required value={form.localTime} onChange={e=>change('localTime',e.target.value)}/><small>Timezone: {zone}</small></label>
     </div>
+    {source==='gumroad'&&form.gumroad_product_id&&<PinPreview draft={form}/>}
     <button type="submit" disabled={busy || (!form.product_id && !form.gumroad_product_id)}>{busy?'Saving…':'Save private plan'}</button>
    </fieldset>
   </form>
+  {source==='gumroad'&&gumroad.length>0&&<GumroadBatchPlanner products={gumroad} onSaved={()=>setRefresh(n=>n+1)}/>}
   <h3 style={{marginTop:24}}>Planned Pins</h3>
   <p className="gw-assets-note">Earliest 100 active plans. Overdue plans remain private; nothing is posted automatically.</p>
   {loading?<p role="status">Loading plans…</p>:!plans.length?<p>No active plans yet.</p>:<div className="gw-table"><table>
    <thead><tr><th>Proposed time</th><th>Pin</th><th>Board</th><th>Destination</th><th>Action</th></tr></thead>
    <tbody>{plans.map(p=><tr key={p.id}>
     <td>{new Date(p.scheduled_at).toLocaleString()} {new Date(p.scheduled_at)<=new Date()?' (past due)':''}</td>
-    <td>{p.title}<small style={{display:'block'}}>{p.gumroad_product_name || products.find(x=>x.id===p.product_id)?.title || 'Linked product'}</small></td>
+    <td>{p.title}<small style={{display:'block'}}>{p.gumroad_product_name || products.find(x=>x.id===p.product_id)?.title || 'Linked product'}</small>{p.gumroad_product_id&&<small style={{display:'block'}}>{p.pin_image_url?'Cover saved':'Cover not selected'}</small></td>
     <td>{p.board_name}</td><td>{p.destination==='website'?'Website':validGumroadUrl(p.destination_url)?<a href={p.destination_url} target="_blank" rel="noopener noreferrer">Gumroad</a>:'Gumroad'}</td>
     <td><button type="button" className="gw-secondary gw-compact-button" disabled={busy} onClick={()=>cancel(p.id)}>Cancel plan</button></td>
    </tr>)}</tbody>
