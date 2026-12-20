@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {recipe,imageRequest,generateDay} from './cloud-art.mjs';
+const credentials={account:'a'.repeat(32),token:'fake',freePlanConfirmed:true};
+test('fixed endpoint and multipart image request; direct base64 image response',async()=>{
+ const entry=recipe('2026-12-20',1);
+ assert.equal(entry.category,'Christmas');
+ const bytes=Buffer.concat([Buffer.from([255,216,255]),Buffer.alloc(2997)]);
+ const r=await imageRequest(credentials.account,credentials.token,entry,async(url,options)=>{
+   assert.match(url,/api\.cloudflare\.com\/client\/v4\/accounts\/[a-f0-9]{32}\/ai\/run\/@cf\/black-forest-labs\/flux-2-klein-4b$/);
+   assert.equal(options.headers.Authorization,'Bearer fake');
+   assert.equal(options.body.get('width'),'1024');
+   assert.equal(options.body.get('height'),'1792');
+   assert.equal(options.body.get('prompt'),entry.prompt);
+   return new Response(JSON.stringify({success:true,result:{image:bytes.toString('base64')}}));
+ });
+ assert.equal(r.ext,'jpg');assert.deepEqual(r.bytes,bytes);
+});
+test('maximum attempts and resume, seasonal mix, no paid fallback',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'gw-cloud-'));
+ try{
+  let requests=0;
+  const mock=async()=>{requests++;return {bytes:Buffer.from('mock artwork'),ext:'jpg'}};
+  await generateDay(root,'2026-12-20',2,credentials,mock);
+  await generateDay(root,'2026-12-20',2,credentials,mock);
+  assert.equal(requests,2);
+  const [m]=JSON.parse(await readFile(join(root,'cloud-2026-12-20-1','manifest.json'),'utf8'));
+  assert.equal(m.category,'Christmas');assert.equal(m.image,'artwork.jpg');assert.equal(m.price_usd,2.99);
+  await assert.rejects(generateDay(root,'2026-12-21',3,credentials,mock),/Maximum/);
+  await assert.rejects(generateDay(root,'2026-12-21',2,{...credentials,freePlanConfirmed:false},mock),/Free plan/);
+  await assert.rejects(generateDay(root,'2026-12-21',1,credentials,async()=>{throw Error('network down')}),/network down/);
+  await generateDay(root,'2026-12-21',1,credentials,mock);
+  assert.equal(requests,2);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
