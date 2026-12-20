@@ -36,11 +36,13 @@ try {
     $headers=@{apikey=$Key}
     if ($Connect -or -not (Test-Path -LiteralPath $SessionFile)) {
         if (-not $Connect) { throw 'Connect once with -Connect in an interactive PowerShell.' }
-        $credential=Get-Credential -Message 'Sign in with your existing Golden Wishes Studio administrator account'
-        if (-not $credential) { throw 'Sign-in cancelled.' }
-        $payload=@{email=$credential.UserName;password=$credential.GetNetworkCredential().Password}|ConvertTo-Json -Compress
+        Write-Host 'Connect your existing Golden Wishes Studio administrator account.'
+        $email=(Read-Host 'Studio admin email').Trim()
+        $password=Read-Host 'Studio admin password (hidden)' -AsSecureString
+        if(!$email -or $password.Length -eq 0){throw 'Sign-in cancelled.'}
+        $payload=@{email=$email;password=[Net.NetworkCredential]::new('',$password).Password}|ConvertTo-Json -Compress
         try { $session=Invoke-RestMethod -Uri "$Url/auth/v1/token?grant_type=password" -Headers $headers -Method Post -ContentType 'application/json' -Body $payload }
-        finally { $payload=$null;$credential=$null }
+        finally { $payload=$null;$password=$null }
     }else{
         $secure=Get-Content -LiteralPath $SessionFile -Raw | ConvertTo-SecureString
         $refresh=[System.Net.NetworkCredential]::new('',$secure).Password
