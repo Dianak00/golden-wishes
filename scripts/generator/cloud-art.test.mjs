@@ -28,7 +28,7 @@ test('maximum attempts and resume, seasonal mix, no paid fallback',async()=>{
   await generateDay(root,'2026-12-20',2,credentials,mock);
   assert.equal(requests,2);
   const [m]=JSON.parse(await readFile(join(root,'cloud-2026-12-20-1','manifest.json'),'utf8'));
-  assert.equal(m.category,'Christmas');assert.equal(m.image,'artwork.jpg');assert.equal(m.price_usd,2.99);
+  assert.equal(m.category,'Christmas');assert.equal(m.image,'artwork.jpg');assert.equal(m.price_eur,1.5);assert.notEqual(recipe("2026-12-20",1).motion_style,recipe("2026-12-20",2).motion_style);
   await assert.rejects(generateDay(root,'2026-12-21',3,credentials,mock),/Maximum/);
   await assert.rejects(generateDay(root,'2026-12-21',2,{...credentials,freePlanConfirmed:false},mock),/Free plan/);
   await assert.rejects(generateDay(root,'2026-12-21',1,credentials,async()=>{throw Error('network down')}),/network down/);
