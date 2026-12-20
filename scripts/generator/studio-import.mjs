@@ -16,7 +16,7 @@ export async function readPackage(dir){
   must(/^[a-z0-9][a-z0-9-]{1,75}$/.test(m.creative_spec?.id),'Invalid generation ID');
   must(basename(dir)===`premium-${m.creative_spec.id}-motion-v2`,'Unexpected directory');
   for(const k of ['title','description','category']) must(typeof m[k]==='string' && m[k].trim() && m[k].length<4000,`Invalid ${k}`);
-  must(Number.isFinite(m.price_usd)&&m.price_usd>0,'Invalid premium price');
+  must((Number.isFinite(m.price_eur)&&m.price_eur>0)||(Number.isFinite(m.price_usd)&&m.price_usd>0),'Invalid premium price');
   must(Array.isArray(m.keywords)&&m.keywords.every(k=>typeof k==='string'&&k.length<=200),'Invalid keywords');
   const files=[];
   for(const [role,name,mime] of ROLES){
@@ -47,7 +47,8 @@ export function api(token,fetcher=fetch){
     if(!res.ok) throw Object.assign(new Error(`Request failed (${res.status}) at ${path.split('?')[0]}`),{status:res.status});
     if(res.status===204)return null;
     if(raw)return Buffer.from(await res.arrayBuffer());
-    return res.json();
+    const bodyText=await res.text();
+    return bodyText?JSON.parse(bodyText):null;
   };
 }
 const query=(table,params)=>'/rest/v1/'+table+'?'+new URLSearchParams(params).toString();
@@ -55,7 +56,7 @@ const rpc=(name)=>'/rest/v1/rpc/'+name;
 const assetsFor=(call,id)=>call(query('assets',{product_id:'eq.'+id,select:'id,asset_role,storage_path,file_type,file_size,file_name'}));
 export async function importPackage(dir,pkg,call){
   const j=await journal(dir,pkg),m=pkg.m;
-  const product={id:j.id,slug:j.slug,title:m.title,description:m.description,category:m.category,product_type:'Bundle',access_type:'premium',price:m.price_usd,currency:'USD',status:'draft',seo_title:m.title,seo_description:m.description,keywords:m.keywords};
+  const product={id:j.id,slug:j.slug,title:m.title,description:m.description,category:m.category,product_type:'Bundle',access_type:'premium',price:1.5,currency:'EUR',status:'draft',seo_title:m.title,seo_description:m.description,keywords:m.keywords};
   let existing=await call(query('products',{slug:'eq.'+j.slug,select:'*'}));
   if(existing.length){
     const p=existing[0];
