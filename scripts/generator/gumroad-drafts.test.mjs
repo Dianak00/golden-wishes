@@ -32,3 +32,32 @@ test('ambiguous response never retries create',async()=>{
   assert.equal(creates,1);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+test('explicit recovery refuses matching existing listing even if draft creation returned an error',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'gw-gumroad-'));
+ try{
+  let creates=0;
+  const call=args=>{
+   if(args[1]==='list')return {products:[{name:'Example',id:'existing',published:false}]};
+   if(args.includes('--dry-run'))return plan;
+   creates++;throw Error('lost response');
+  };
+  await assert.rejects(createDraft(dir,pkg,call,true,'dseller'),/lost response/);
+  await assert.rejects(createDraft(dir,pkg,call,true,'dseller',true),/Matching Gumroad listing/);
+  assert.equal(creates,1);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+test('explicit recovery with empty complete result can retry once',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'gw-gumroad-'));
+ try{
+  let creates=0;
+  const call=args=>{
+   if(args[1]==='list')return {products:[]};
+   if(args.includes('--dry-run'))return plan;
+   if(args[1]==='view')return {product:{published:false,price:150,currency:'eur'}};
+   creates++;if(creates===1)throw Error('lost response');
+   return {product:{id:'id',published:false}};
+  };
+  await assert.rejects(createDraft(dir,pkg,call,true,'dseller'),/lost response/);
+  await createDraft(dir,pkg,call,true,'dseller',true);assert.equal(creates,2);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
