@@ -29,7 +29,9 @@ import {
 import "./style.css";
 import { cards as staticCards } from "./cards";
 import { fetchPublishedCards, freshPublishedDownload } from "./publishedCards.js";
+import { fetchGeneratedPremium } from "./generatedPremium.js";
 const categories = [
+  { name: "Christmas", icon: Sparkles },
   { name: "Birthday", icon: Cake },
   { name: "For Her", icon: Flower2 },
   { name: "For Him", icon: Users },
@@ -53,7 +55,13 @@ function App() {
     const timer = setInterval(refresh, 10 * 60 * 1000);
     return () => { alive = false; clearInterval(timer); };
   }, []);
-  const cards = useMemo(() => [...publishedCards, ...staticCards], [publishedCards]);
+  const [generatedPremium, setGeneratedPremium] = useState([]);
+  useEffect(() => {
+    let alive=true;
+    fetchGeneratedPremium().then(items=>{if(alive)setGeneratedPremium(items)}).catch(()=>{});
+    return ()=>{alive=false};
+  }, []);
+  const cards = useMemo(() => [...generatedPremium, ...publishedCards, ...staticCards], [generatedPremium, publishedCards]);
 
   const [favs, setFavs] = useState(() => {
     try {
@@ -327,7 +335,7 @@ function App() {
             </button>
           </div>
           <div className="filterbar">
-            {["All", "Birthday", "For Her", "For Him"].map((x) => (
+            {["All", "Birthday", "Christmas", "For Her", "For Him"].map((x) => (
               <button
                 className={category === x ? "filter active" : "filter"}
                 onClick={() => setCategory(x)}
@@ -598,7 +606,7 @@ function App() {
                 >
                   <Gift size={18} />
                   {selected.purchaseUrl
-                    ? `Buy Now – $${selected.price?.toFixed(2) ?? "4.99"}`
+                    ? `Buy Now – ${new Intl.NumberFormat("en", { style: "currency", currency: selected.currency || "USD" }).format(selected.price ?? 4.99)}`
                     : "Coming Soon"}
                 </button>
               ) : selected.ready ? (
