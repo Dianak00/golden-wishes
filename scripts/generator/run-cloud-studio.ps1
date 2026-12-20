@@ -1,6 +1,7 @@
 param(
     [switch]$Setup,
     [switch]$Schedule,
+    [switch]$ConnectStudio,
     [ValidateSet(1,2)][int]$Count=2,
     [string]$Time='10:00',
     [string]$OutputDir="$env:USERPROFILE\GoldenWishes_Generated"
@@ -38,7 +39,7 @@ try {
     }finally{$plain=$null;$inputJson=$null;$secure=$null}
     # Existing renderer creates the full commercial bundle; existing importer
     # imports only private premium drafts under the administrator's session.
-    & (Join-Path $PSScriptRoot 'connect-studio.ps1') -Generate -Count $Count -OutputDir $OutputDir -Connect:$Setup
+    & (Join-Path $PSScriptRoot 'connect-studio.ps1') -Generate -Count $Count -OutputDir $OutputDir -Connect:($Setup -or $ConnectStudio)
     if($LASTEXITCODE -ne 0){throw 'Private Studio import failed.'}
     if($Schedule){
         $at=[datetime]::ParseExact($Time,'HH:mm',[Globalization.CultureInfo]::InvariantCulture)
