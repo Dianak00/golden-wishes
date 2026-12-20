@@ -22,7 +22,7 @@ def wrap(text,f,maxwidth):
 def typography(entry):
     layer=Image.new('RGBA',(W,H));d=ImageDraw.Draw(layer)
     y=225
-    gold=(255,220,159,255);cream=(255,246,231,255)
+    gold=(*style_for(entry)[0],255);cream=(255,246,231,255)
     for line in entry['headline']:
         n=142
         while font(n,True).getlength(line)>850 and n>45:n-=1
@@ -48,9 +48,22 @@ def opacity(im,alpha):
     if alpha>=.999:return im
     out=im.copy();out.putalpha(im.getchannel('A').point(lambda v:int(v*alpha)))
     return out
+# Six intentionally different motion designs, selected independently of the image.
+# Existing verified packages are never re-rendered.
+STYLES=[
+    ((255,220,159),(255,182,73),'rise','sweep','snow'),
+    ((255,204,219),(255,105,165),'scale','pulse','burst'),
+    ((218,238,255),(118,183,255),'slide','reverse','orbit'),
+    ((255,226,155),(255,172,55),'rise','twinkle','ribbon'),
+    ((236,211,255),(178,111,255),'scale','diagonal','petals'),
+    ((211,255,224),(94,210,167),'slide','pulse','drift'),
+]
+def style_for(entry):
+    idx=entry.get('motion_style',int(hashlib.sha256(entry['id'].encode()).hexdigest()[:8],16)%len(STYLES))
+    return STYLES[int(idx)%len(STYLES)]
 def title_parts(entry):
     result=[]
-    y=150; gold=(255,220,159,255);cream=(255,246,231,255)
+    y=150; gold=(*style_for(entry)[0],255);cream=(255,246,231,255)
     for j,line in enumerate(entry['headline']):
         n=95
         while font(n,True).getlength(line)>565 and n>30:n-=1
@@ -60,7 +73,7 @@ def title_parts(entry):
         d.text((360,4),line,font=f,anchor='mt',fill=gold,stroke_width=1,stroke_fill=(146,77,34,190))
         mask=Image.new('L',layer.size)
         ImageDraw.Draw(mask).text((360,4),line,font=f,anchor='mt',fill=255)
-        glow=Image.new('RGBA',layer.size,(255,182,73,0))
+        glow=Image.new('RGBA',layer.size,(*style_for(entry)[1],0))
         glow.putalpha(mask.filter(ImageFilter.GaussianBlur(8)).point(lambda v:int(v*.76)))
         result.append((layer,mask,glow,y,0.45+j*0.95,True))
         y+=n+8
@@ -85,7 +98,8 @@ def sparkle(d,x,y,r,a):
     if a<5:return
     d.polygon([(x,y-r*1.9),(x+r*.18,y-r*.18),(x+r,y),(x+r*.18,y+r*.18),(x,y+r*1.9),(x-r*.18,y+r*.18),(x-r,y),(x-r*.18,y-r*.18)],fill=(255,229,167,a))
     d.ellipse((x-1.2,y-1.2,x+1.2,y+1.2),fill=(255,255,236,a))
-def motion_frame(t,parts,particles,sprites,anchors):
+def motion_frame(t,parts,particles,sprites,anchors,style):
+    color,light,entrance,shine_mode,trail=style
     layer=Image.new('RGBA',(EW,EH))
     # Local illumination over the existing candles; no hard-edged flashing.
     for x,y,p in anchors:
@@ -94,27 +108,42 @@ def motion_frame(t,parts,particles,sprites,anchors):
     # Suspended gold dust and softly drifting glitter, avoiding the headline centre.
     stars=Image.new('RGBA',(EW,EH));d=ImageDraw.Draw(stars)
     for x,y,r,p,v,side in particles:
-        yy=(y-v*t)%EH;xx=x+14*math.sin(t*.8+p)
+        if trail=='snow':yy=(y+v*t)%EH;xx=x+24*math.sin(t*.6+p)
+        elif trail=='drift':yy=(y+15*math.sin(t*.8+p))%EH;xx=(x+v*t)%EW
+        elif trail=='petals':yy=(y+v*t*.8)%EH;xx=x+38*math.sin(t*1.3+p)
+        else:yy=(y-v*t)%EH;xx=x+14*math.sin(t*.8+p)
         if 126<xx<594 and 118<yy<495:continue
         twinkle=(.5+.5*math.sin(t*2.5+p))**3
         alpha=int(40+190*twinkle)
         if twinkle>.40:
             g=sprites[12];layer.alpha_composite(opacity(g,twinkle*.65),(int(xx)-12,int(yy)-12))
         if r>2.1:sparkle(d,xx,yy,r*(.75+.35*twinkle),alpha)
-        else:d.ellipse((xx-r,yy-r,xx+r,yy+r),fill=(255,217,137,alpha))
-    # Two streams of fine glitter travel in curling paths from the lower border.
-    for start,side in ((.6,-1),(2.0,1),(7.25,-1),(8.25,1)):
+        else:d.ellipse((xx-r,yy-r,xx+r,yy+r),fill=(*color,alpha))
+    # Each theme has a distinct travelling effect, not a repeated bottom plume.
+    for start,side in ((.7,-1),(2.25,1),(7.0,-1),(8.4,1)):
         p=(t-start)/3.0
         if not 0<p<1.18:continue
         for k in range(58):
             q=p-k*.006
             if not 0<q<1:continue
-            x=360+side*(297-190*q+55*math.sin(q*math.pi*2))
-            y=1140-1010*q
+            if trail=='snow':
+                x=360+side*(180+80*math.sin(q*math.pi*2));y=40+1160*q
+            elif trail=='burst':
+                angle=k*2.399+side;dist=25+350*q
+                x=360+math.cos(angle)*dist;y=820+math.sin(angle)*dist
+            elif trail=='orbit':
+                x=360+side*290*math.cos(q*math.tau);y=650+440*math.sin(q*math.tau)
+            elif trail=='ribbon':
+                x=360+side*(297-190*q+55*math.sin(q*math.pi*2));y=1140-1010*q
+            elif trail=='petals':
+                x=360+side*(325-240*q)+75*math.sin(q*math.tau);y=90+980*q
+            else:
+                x=(35+650*q if side>0 else 685-650*q);y=770+side*280+70*math.sin(q*math.tau)
             x+=math.sin(k*2.39)*18;y+=math.cos(k*1.71)*12
+            if 126<x<594 and 118<y<495:continue
             a=int(220*math.sin(q*math.pi)**.5*(1-k/64))
             if k%7==0:sparkle(d,x,y,3.9,a)
-            else:d.ellipse((x-1.4,y-1.4,x+1.4,y+1.4),fill=(255,218,134,a))
+            else:d.ellipse((x-1.4,y-1.4,x+1.4,y+1.4),fill=(*color,a))
     # Larger, unmistakable starbursts at different moments; short smooth pulses.
     hero=[(80,102),(630,162),(151,249),(559,292),(107,465),(620,515),
           (171,616),(558,739),(90,925),(630,1018),(278,1118),(490,1160)]
@@ -133,29 +162,44 @@ def motion_frame(t,parts,particles,sprites,anchors):
     for im,mask,glow,y,start,is_title in parts:
         reveal=ease((t-start)/.85)
         if reveal<=0:continue
-        py=y+int((1-reveal)*22)
+        py=y+int((1-reveal)*22) if entrance=='rise' or not is_title else y
+        px=int((1-reveal)*(-90 if y%2==0 else 90)) if entrance=='slide' and is_title else 0
+        if entrance=='scale' and is_title:
+            scale=.82+.18*reveal
+            width,height=max(1,int(im.width*scale)),max(1,int(im.height*scale))
+            px=(EW-width)//2;py=y+(im.height-height)//2
+            im=im.resize((width,height),Image.Resampling.BICUBIC)
+            mask=mask.resize(im.size,Image.Resampling.BICUBIC)
+            glow=glow.resize(im.size,Image.Resampling.BICUBIC)
         if is_title:
-            layer.alpha_composite(opacity(glow,reveal*(.62+.18*math.sin(t*2))),(0,py))
-        layer.alpha_composite(opacity(im,reveal),(0,py))
+            layer.alpha_composite(opacity(glow,reveal*(.45+.34*math.sin(t*2)**2 if shine_mode=='pulse' else .62+.18*math.sin(t*2))),(px,py))
+        layer.alpha_composite(opacity(im,reveal),(px,py))
         if is_title:
             # A broad moving specular highlight restricted to the letter shapes.
-            for sweep in (2.0,6.4,9.4):
+            for sweep in ((2.0,6.4,9.4) if shine_mode in ('sweep','reverse') else (3.4,7.8,10.0)):
                 phase=(t-sweep)/1.65
                 if not 0<phase<1:continue
-                center=-110+940*phase
-                strip=Image.new('L',(EW,1))
-                strip.putdata([int(255*math.exp(-((x-center)/72)**2)*reveal) for x in range(EW)])
+                center=-110+(im.width+220)*phase
+                if shine_mode=='reverse':center=im.width-center
+                if shine_mode=='pulse':center=im.width/2
+                if shine_mode=='twinkle':center=im.width*(.2+.6*(.5+.5*math.sin(phase*math.tau*2)))
+                strip=Image.new('L',(im.width,1))
+                spread=im.width*.75 if shine_mode=='pulse' else 28 if shine_mode=='twinkle' else 72
+                strip.putdata([int(255*math.exp(-((x-center)/spread)**2)*reveal*math.sin(math.pi*phase)**.35) for x in range(im.width)])
                 shine=Image.new('RGBA',im.size,(255,255,221,0))
-                shine.putalpha(ImageChops.multiply(mask,strip.resize(im.size)))
-                layer.alpha_composite(shine,(0,py))
+                stripe=strip.resize(im.size)
+                if shine_mode=='diagonal':
+                    stripe=stripe.transform(im.size,Image.Transform.AFFINE,(1,-.8,im.height*.4,0,1,0),resample=Image.Resampling.BILINEAR)
+                shine.putalpha(ImageChops.multiply(mask,stripe))
+                layer.alpha_composite(shine,(px,py))
                 cx=int(center)
-                if 0<cx<EW:
+                if 0<cx<im.width:
                     ys=[yy for yy in range(2,im.height-2) if mask.getpixel((cx,yy))>220]
                     if ys:
                         yy=ys[0]+py
                         glints=Image.new('RGBA',(EW,EH));gd=ImageDraw.Draw(glints)
                         strength=math.sin(math.pi*phase)**.6
-                        sparkle(gd,cx,yy,8+3*strength,int(230*strength))
+                        sparkle(gd,cx+px,yy,8+3*strength,int(230*strength))
                         layer.alpha_composite(glints)
     return layer
 def render_motion(bg,entry,tmp):
@@ -170,7 +214,8 @@ def render_motion(bg,entry,tmp):
     known_points={'birthday-blush-luxury-01':[[.65,.42],[.70,.45],[.73,.47]],
                   'love-roses-luxury-01':[[.88,.285],[.086,.38],[.74,.69]]}
     anchors=[(x*EW,y*EH,i*2.4) for i,(x,y) in enumerate(entry.get('glow_points',known_points.get(entry['id'],[])))]
-    sprites={r:sprite(r,(255,173,64)) for r in (12,48)}
+    style=style_for(entry)
+    sprites={r:sprite(r,style[1]) for r in (12,48)}
     cmd=['ffmpeg','-v','error','-y','-threads','2','-f','rawvideo','-pixel_format','rgba','-video_size',f'{EW}x{EH}','-framerate',str(FPS),'-i','-',
         '-loop','1','-framerate',str(FPS),'-i',str(tmp/'background.png'),'-filter_complex_threads','1',
         '-filter_complex',f'[0:v]scale={W}:{H}:flags=bicubic[fx];[1:v][fx]overlay=0:0:format=auto,format=yuv420p',
@@ -178,7 +223,7 @@ def render_motion(bg,entry,tmp):
     with subprocess.Popen(cmd,stdin=subprocess.PIPE) as proc:
         try:
             for i in range(FPS*SECONDS):
-                fx=motion_frame(i/FPS,parts,particles,sprites,anchors)
+                fx=motion_frame(i/FPS,parts,particles,sprites,anchors,style)
                 proc.stdin.write(fx.tobytes())
         finally:proc.stdin.close()
         if proc.wait():raise RuntimeError('Cinematic export failed')
@@ -222,7 +267,7 @@ def export(entry,source,out):
         for fn in ('background.png','mark.png'):(tmp/fn).unlink()
         files=['card.mp4','card.gif','card.png','cover.png','preview.mp4','buyer.zip','Read me.txt']
         description=entry['message']+' A luxury animated digital greeting. Includes watermark-free MP4, GIF and PNG in a ZIP file. No physical item. Personal use only.'
-        meta={'renderer_version':MOTION_VERSION,'status':'draft','title':entry['title'],'category':entry['category'],'price_usd':entry['price_usd'],'description':description,'keywords':entry['keywords'],'creative_spec':entry,'source_sha256':sha(source),'sha256':{fn:sha(tmp/fn) for fn in files}}
+        meta={'renderer_version':MOTION_VERSION,'status':'draft','title':entry['title'],'category':entry['category'],'price_eur':1.5,'description':description,'keywords':entry['keywords'],'creative_spec':entry,'source_sha256':sha(source),'sha256':{fn:sha(tmp/fn) for fn in files}}
         (tmp/'listing.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf8')
         tmp.rename(dest);print('Created:',dest,flush=True);return True
     finally:
