@@ -1,6 +1,7 @@
 param(
     [switch]$Setup,
     [switch]$CreateDrafts,
+    [switch]$RecoverMissing,
     [string]$Store='dseller',
     [string]$OutputDir="$env:USERPROFILE\GoldenWishes_Generated"
 )
@@ -31,5 +32,12 @@ if($Setup){
     if($LASTEXITCODE -ne 0){throw 'Gumroad sign-in failed.'}
 }
 $mode=if($CreateDrafts){'--create-drafts'}else{'--dry-run'}
-node (Join-Path $PSScriptRoot 'gumroad-drafts.mjs') $exe $OutputDir $Store $mode
+$recovery=@()
+if($RecoverMissing){
+    if(!$CreateDrafts){throw 'Recovery requires -CreateDrafts.'}
+    $confirm=Read-Host 'Only after checking Gumroad Products and confirming the failed Christmas draft is absent, type RETRY'
+    if($confirm -cne 'RETRY'){throw 'Stopped without changes.'}
+    $recovery=@('--recover-missing')
+}
+node (Join-Path $PSScriptRoot 'gumroad-drafts.mjs') $exe $OutputDir $Store $mode @recovery
 if($LASTEXITCODE -ne 0){throw 'Gumroad draft preparation stopped. No automatic retry.'}
