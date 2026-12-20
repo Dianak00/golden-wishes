@@ -37,7 +37,7 @@ export function recipe(day,slot){
   const scene=scenes[Math.floor(n/4+slot)%scenes.length],color=COLORS[(n+slot)%COLORS.length];
   const seed=parseInt(digest(day+'|'+slot).slice(0,7),16);
   const prompt=`Vertical 9:16 premium greeting card BACKGROUND, luxury editorial photography, ${scene}, color palette ${color}, photorealistic tactile details, cinematic depth of field. Composition is essential: objects and flowers occupy LOWER 60 percent only, upper 40 percent plain uncluttered dark softly lit negative space for later typography, main subject near bottom, subtle decorative glimmers along edges. Beautiful dramatic professional lighting, high detail, no text, no typography, no letters, no logo, no watermark, no people.`;
-  return {id:`cloud-${day}-${slot}-${slug(category)}`,title:`${category} – ${color.replace(/\b\w/g,c=>c.toUpperCase())}`,headline,message,category,keywords:[category.toLowerCase(),'animated greeting card','luxury digital card','MP4','GIF'],price_usd:2.99,prompt,seed};
+  return {id:`cloud-${day}-${slot}-${slug(category)}`,title:`${category} – ${color.replace(/\b\w/g,c=>c.toUpperCase())}`,headline,message,category,keywords:[category.toLowerCase(),'animated greeting card','luxury digital card','MP4','GIF'],price_eur:1.5,motion_style:(n*2+slot)%6,prompt,seed};
 }
 export async function imageRequest(account,token,entry,fetcher=fetch){
   if(!/^[a-f0-9]{32}$/i.test(account))throw new Error('Invalid Cloudflare Account ID');
