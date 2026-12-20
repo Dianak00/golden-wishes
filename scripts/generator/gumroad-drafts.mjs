@@ -9,13 +9,22 @@ import { pathToFileURL } from 'node:url';
 
 const requireThat=(ok,msg)=>{if(!ok)throw Error(msg);};
 const html=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+export function gumroadTags(m){
+  const aliases={'animated greeting card':'animated card','luxury digital card':'luxury card','digital greeting card':'digital greeting'};
+  const values=[m.category,...m.keywords,'animated card','digital greeting','luxury card']
+    .filter(v=>typeof v==='string')
+    .map(v=>v.trim().toLowerCase())
+    .map(v=>aliases[v]||v)
+    .filter(v=>v.length>0&&v.length<20);
+  return [...new Set(values)].slice(0,5);
+}
 export function draftArgs(dir,pkg){
   const {m,slug}=pkg;
   return ['products','create','--draft','--type','digital','--price','1.50','--currency','eur',
     '--name',m.title,'--description',html(m.description),'--custom-permalink',slug,
     '--file',join(dir,'buyer.zip'),'--file-name','Golden Wishes - greeting card.zip',
     '--cover-image',join(dir,'cover.png'),'--preview-video',join(dir,'preview.mp4'),
-    ...m.keywords.slice(0,5).flatMap(k=>['--tag',k]),'--json','--no-input','--quiet'];
+    ...gumroadTags(m).flatMap(k=>['--tag',k]),'--json','--no-input','--quiet'];
 }
 export function checkPlan(plan,slug){
   const req=plan?.request,b=req?.body;
