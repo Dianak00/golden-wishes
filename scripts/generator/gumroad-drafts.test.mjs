@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkPlan,createDraft,draftArgs } from './gumroad-drafts.mjs';
+import { checkPlan,createDraft,draftArgs,gumroadTags } from './gumroad-drafts.mjs';
 const pkg={signature:'example',slug:'gw-generated-example',m:{title:'Example',description:'Example description',keywords:['greeting']}};
 const plan={dry_run:true,request:{method:'POST',path:'/products',body:{draft:true,price:150,price_currency_type:'eur',custom_permalink:pkg.slug}}};
 test('only draft create, EUR 1.50, local ZIP and preview; reject unsafe dry run',()=>{
@@ -60,4 +60,10 @@ test('explicit recovery with empty complete result can retry once',async()=>{
   await assert.rejects(createDraft(dir,pkg,call,true,'dseller'),/lost response/);
   await createDraft(dir,pkg,call,true,'dseller',true);assert.equal(creates,2);
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('Gumroad tags are unique, useful and strictly shorter than 20 characters',()=>{
+ const tags=gumroadTags({category:'Christmas',keywords:['christmas','animated greeting card','luxury digital card','x'.repeat(20),'GIF','MP4']});
+ assert.deepEqual(tags,['christmas','animated card','luxury card','gif','mp4']);
+ assert.ok(tags.every(t=>t.length<20));
 });
