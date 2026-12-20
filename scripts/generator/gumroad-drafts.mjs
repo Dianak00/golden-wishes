@@ -1,0 +1,76 @@
+// Only create unpublished digital products using the official Gumroad CLI.
+// No publish, update, delete or payment operations are implemented.
+import { readPackage } from './studio-import.mjs';
+import { readFile, readdir, writeFile, rename } from 'node:fs/promises';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+
+const requireThat=(ok,msg)=>{if(!ok)throw Error(msg);};
+const html=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+export function draftArgs(dir,pkg){
+  const {m,slug}=pkg;
+  return ['products','create','--draft','--type','digital','--price','1.50','--currency','eur',
+    '--name',m.title,'--description',html(m.description),'--custom-permalink',slug,
+    '--file',join(dir,'buyer.zip'),'--file-name','Golden Wishes - greeting card.zip',
+    '--cover-image',join(dir,'cover.png'),'--preview-video',join(dir,'preview.mp4'),
+    ...m.keywords.slice(0,5).flatMap(k=>['--tag',k]),'--json','--no-input','--quiet'];
+}
+export function checkPlan(plan,slug){
+  const req=plan?.request,b=req?.body;
+  requireThat(plan?.dry_run===true&&req.method==='POST'&&req.path==='/products'&&
+    [true,'true'].includes(b?.draft)&&Number(b?.price)===150&&
+    String(b?.price_currency_type).toLowerCase()==='eur'&&b?.custom_permalink===slug,
+    'CLI dry-run did not confirm a private EUR 1.50 draft; stopped before upload.');
+}
+function cli(exe,args){
+  const env={...process.env};
+  // No alternate API bases or inherited seller token; use the signed-in CLI account.
+  for(const k of Object.keys(env))if(/^GUMROAD_/i.test(k))delete env[k];
+  const r=spawnSync(exe,args,{encoding:'utf8',windowsHide:true,maxBuffer:8*1024*1024,timeout:10*60*1000,env});
+  if(r.error||r.status!==0)throw Error('Gumroad command failed: '+args.slice(0,2).join(' ')+' (exit '+r.status+'). Check Gumroad drafts before retrying.');
+  try{return JSON.parse(r.stdout);}catch{throw Error('Unexpected Gumroad CLI response; stopped.');}
+}
+export async function createDraft(dir,pkg,call,live,account){
+  const state=join(dir,'gumroad-draft.json');
+  let previous;
+  try{previous=JSON.parse(await readFile(state,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
+  if(previous){
+    requireThat(previous.signature===pkg.signature&&previous.slug===pkg.slug&&previous.account===account,'Draft journal conflict; no changes');
+    requireThat(previous.status==='created','Previous attempt unresolved; check Gumroad dashboard, do not retry blindly.');
+    console.log('Already created:',pkg.slug);return;
+  }
+  const args=draftArgs(dir,pkg);
+  checkPlan(call([...args,'--dry-run']),pkg.slug);
+  if(!live){console.log('Verified unpublished EUR 1.50 plan:',pkg.slug);return;}
+  const journal={signature:pkg.signature,slug:pkg.slug,account,status:'attempted'};
+  await writeFile(state,JSON.stringify(journal,null,2),{flag:'wx'});
+  const result=call(args),p=result?.product;
+  requireThat(typeof p?.id==='string'&&p.id.length>0,'Missing Gumroad product ID; inspect dashboard.');
+  // Persist ID even if verification fails; never re-create automatically.
+  const pending={...journal,id:p.id,status:'needs-verification'};
+  await writeFile(state+'.next',JSON.stringify(pending,null,2),{flag:'wx'});
+  await rename(state+'.next',state);
+  const verified=call(['products','view',p.id,'--json','--no-input','--quiet'])?.product;
+  requireThat(p.published===false&&verified?.published===false,'Product status was not confirmed private; inspect Gumroad immediately.');
+  requireThat(Number(verified.price)===150&&String(verified.currency||verified.price_currency_type).toLowerCase()==='eur','Price not confirmed EUR 1.50; inspect draft.');
+  await writeFile(state+'.next',JSON.stringify({...pending,status:'created'},null,2),{flag:'wx'});
+  await rename(state+'.next',state);
+  console.log('Gumroad private draft created: '+mSafe(pkg.m.title)+' | EUR 1.50 | '+p.id);
+}
+function mSafe(s){return s.replace(/[\u0000-\u001f\u007f]/g,' ');}
+async function main(){
+  const [exe,folder,store,mode]=process.argv.slice(2);
+  requireThat(exe&&folder&&/^[a-z0-9-]+$/.test(store)&&['--dry-run','--create-drafts'].includes(mode),'Invalid arguments');
+  const call=args=>cli(exe,args);
+  const u=call(['user','--json','--no-input','--quiet']).user;
+  const name=String(u?.username||'').toLowerCase();
+  const urls=[u?.url,u?.profile_url,u?.seller_url,u?.storefront_url].filter(x=>typeof x==='string');
+  const validUrl=urls.some(x=>{try{return new URL(x).hostname===store+'.gumroad.com';}catch{return false;}});
+  requireThat(name===store||validUrl,'Signed-in store did not match '+store+'; no uploads made.');
+  const dirs=(await readdir(folder,{withFileTypes:true})).filter(d=>d.isDirectory()&&/^premium-cloud-\d{4}-\d{2}-\d{2}-[12]-[a-z0-9-]+-motion-v2$/.test(d.name)).map(d=>join(folder,d.name)).sort();
+  requireThat(dirs.length,'No generated cloud product packages found.');
+  for(const dir of dirs)await createDraft(dir,await readPackage(dir),call,mode==='--create-drafts',store);
+  console.log('Finished; no publication commands executed.');
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error(e.message);process.exitCode=1;});
