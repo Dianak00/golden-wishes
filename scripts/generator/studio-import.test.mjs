@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { readPackage, importPackage } from './studio-import.mjs';
+import { readPackage, importPackage, api } from './studio-import.mjs';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 test('private drafts only, retries do not duplicate or overwrite, changed package rejected',async()=>{
   const root=await mkdtemp(join(tmpdir(),'gw-import-')),dir=join(root,'premium-test-art-motion-v2');await mkdir(dir);
@@ -17,7 +17,7 @@ test('private drafts only, retries do not duplicate or overwrite, changed packag
     const call=async(path,o={})=>{
       const method=o.method||'GET';
       if(path.startsWith('/rest/v1/products?'))return products;
-      if(path==='/rest/v1/products'&&method==='POST'){assert.equal(o.body.status,'draft');assert.equal(o.body.access_type,'premium');assert.equal(o.body.product_type,'Bundle');products.push(o.body);return;}
+      if(path==='/rest/v1/products'&&method==='POST'){assert.equal(o.body.status,'draft');assert.equal(o.body.access_type,'premium');assert.equal(o.body.product_type,'Bundle');assert.equal(o.body.price,1.5);assert.equal(o.body.currency,'EUR');products.push(o.body);return;}
       if(path.startsWith('/rest/v1/assets?'))return assets;
       if(path.startsWith('/storage/v1/object/authenticated/private-products/'))return objects.get(path.replace('/authenticated',''));
       if(path.startsWith('/storage/v1/object/private-products/')&&method==='POST'){
@@ -35,4 +35,9 @@ test('private drafts only, retries do not duplicate or overwrite, changed packag
     products[0].title='Manually edited';await assert.rejects(importPackage(dir,pkg,call),/edited/);
     await writeFile(join(dir,'cover.png'),'tampered');await assert.rejects(readPackage(dir),/checksum/);
   }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('minimal insert response may be HTTP 201 with an empty body',async()=>{
+ const call=api('fake',async()=>new Response(null,{status:201}));
+ assert.equal(await call('/rest/v1/products',{method:'POST',body:{}}),null);
 });
