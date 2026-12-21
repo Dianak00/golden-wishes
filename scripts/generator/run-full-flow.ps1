@@ -22,7 +22,11 @@ function Register-FlowTask($Name,$TaskMode,$Triggers,$Minutes){
     $script=Join-Path $PSScriptRoot 'run-full-flow.ps1'
     $taskArguments="-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$script`" -Mode $TaskMode -OutputDir `"$OutputDir`" -Board `"$Board`""
     $action=New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $taskArguments -WorkingDirectory $Repo
-    $settings=New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes $Minutes)
+    if($TaskMode -eq 'Sync'){
+        $settings=New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes $Minutes)
+    }else{
+        $settings=New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes $Minutes)
+    }
     $principal=New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
     Register-ScheduledTask -TaskName $Name -Action $action -Trigger $Triggers -Settings $settings -Principal $principal -Force | Out-Null
 }
@@ -84,7 +88,14 @@ try {
         if(Test-Path -LiteralPath $pending){
             $p=Get-Content -LiteralPath $pending -Raw|ConvertFrom-Json
             $missing=@($p.ids | Where-Object {$_ -notin $plan.current})
-            if($missing.Count){Write-Host 'Prior deployment has not yet appeared on the live site. No repeated deployment. Inspect if still pending at next sync.';return}
+            if($missing.Count){
+                Write-Host 'Prior deployment pending; wait for the public catalog, without redeploying.'
+                node (Join-Path $PSScriptRoot 'export-pinterest.mjs') (Join-Path $OutputDir 'Pinterest') $Board $pending
+                if($LASTEXITCODE -eq 2){return}
+                if($LASTEXITCODE -ne 0){throw 'Pinterest export failed; pending receipt retained.'}
+                Remove-Item -LiteralPath $pending
+                return
+            }
             Remove-Item -LiteralPath $pending
         }
         if(@($plan.added).Count -gt 0){
@@ -92,7 +103,12 @@ try {
             & (Join-Path $PSScriptRoot 'publish-premium-site.ps1') -ApprovedSlugs $all -OutputDir $OutputDir
             if($LASTEXITCODE -ne 0){throw 'Website deployment failed.'}
             @{ids=$all;created=(Get-Date).ToUniversalTime().ToString('o')} | ConvertTo-Json -Compress | Set-Content -LiteralPath $pending -Encoding UTF8
-            Write-Host 'Site deployed. The next sync will prepare Pinterest CSV after the live catalog is updated.'
+            Write-Host 'Site deployed. Preparing Pinterest CSV as soon as the new public catalog becomes available.'
+            node (Join-Path $PSScriptRoot 'export-pinterest.mjs') (Join-Path $OutputDir 'Pinterest') $Board $pending
+            if($LASTEXITCODE -eq 2){return}
+            if($LASTEXITCODE -ne 0){throw 'Pinterest export failed; pending receipt retained.'}
+            Remove-Item -LiteralPath $pending
+            Write-Host 'Website and Pinterest export synchronized.'
         }else{
             node (Join-Path $PSScriptRoot 'export-pinterest.mjs') (Join-Path $OutputDir 'Pinterest') $Board
             if($LASTEXITCODE -ne 0){throw 'Pinterest export failed.'}
