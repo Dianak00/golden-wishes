@@ -21,10 +21,54 @@ const THEMES=[
  ['Easter',['Happy','Easter'],'May this season bring new hope, joy and beautiful beginnings.','an elegant spring floral arrangement with pastel decorative eggs and natural sunlight','a luxury Easter table with cream tulips and gold painted eggs','fresh spring daffodils with soft blue porcelain and delicate ribbons']
 ];
 const COLORS=['golden amber and ivory','rose gold and blush','deep burgundy and champagne','soft warm cream and bronze','emerald and golden light','midnight blue and silver'];
+// Original, detailed New Year scenes; distinct subject, palette and location.
+const NEW_YEAR_SCENES=[
+ ['Midnight Riverside','gold and crimson','an intimate riverside terrace with glowing vintage street lanterns, elegant red velvet seating, champagne flutes, evergreen garlands and tiny golden lights, distant illuminated city skyline, extravagant golden fireworks reflected in the river, wet cobblestone reflections','right'],
+ ['Winter Palace','ivory, deep sapphire and antique gold','an ornate palace ballroom with towering arched windows onto a snowy city and midnight fireworks, crystal chandeliers, gilded mirrors, white roses, tall candles and lavish ribbons, sparkling reflections on polished marble','center'],
+ ['Paris at Midnight','burgundy, peach and warm brass','a cozy Parisian balcony with a romantic festive table, red roses, crystal glasses, antique lanterns, glowing city rooftops below, golden fireworks against velvet blue sky, snow-dusted railings and luminous bokeh','left'],
+ ['Golden Celebration','black, champagne and copper','a glamorous Art Deco celebration with a grand gilded clock near midnight, opulent candlelight, crystal flutes, abundant gold ornaments, flowing satin ribbons and confetti, spectacular fireworks through elaborate glass doors','center'],
+ ['Snowy Chalet','pine green, amber and silver','an inviting alpine lodge deck with rich wool throws, snow-covered fir trees, candles in lanterns, festive wreaths, scattered golden ornaments, cozy fireplace glow and fireworks over snowy mountains','right'],
+ ['Rose Gold Night','blush pink, ivory and rose gold','a romantic rooftop decorated with abundant pink roses and shimmering garlands, elegant pastry display and glassware, glowing fairy lights and confetti, pink and golden fireworks over a dazzling city skyline','left'],
+ ['Venetian Lights','royal purple, bronze and jewel tones','a lavish Venetian canal-side celebration, ornate balconies with lanterns, red velvet and gold decor, rich bouquets, glistening water reflecting fireworks and illuminated historic architecture','right'],
+ ['Crystal Winter','ice blue, pearl and brilliant silver','a magical snowy garden with crystal-like branches, twinkling lanterns, silver ornaments, luminous arched windows of a grand mansion, sparkling champagne table and silver-gold fireworks in the distance','center'],
+ ['Velvet Midnight','emerald, burgundy and gold','an elegant vintage library with ornate fireplace, candlelit mantle, overflowing flowers, magnificent golden clock, velvet curtains, decorative glasses and a large window framing midnight fireworks','left'],
+ ['Grand Hotel Gala','gold, ivory and midnight navy','a richly decorated vintage hotel entrance, grand stairs and brass lanterns, ornamental garlands, velvet seating and beautiful wrapped gifts, with snow and fireworks outside through towering doors','right'],
+ ['City of Stars','black, ruby and warm gold','a dazzling rooftop overlooking a lively illuminated skyline, sparkling confetti, red velvet chairs, lanterns, gold star ornaments and candlelit crystal table, dramatic fireworks exploding across the sky','left'],
+ ['Frosted Garden Party','forest green, cream and pink champagne','a luxurious conservatory with strings of lights, roses, gold-rimmed glassware, hundreds of candlelight reflections, frost on windowpanes, beautiful fireworks over a snow-covered garden','center'],
+ ['Candlelit Harbor','copper, teal and warm gold','a candlelit festive harbor promenade, elegant evergreen garlands, brass lanterns, richly decorated tables and opulent winter florals, fireworks mirrored in rippling water and warmly illuminated boats','right'],
+ ['Opera Night','plum, scarlet and antique gold','a sumptuous historic opera house foyer with dramatic velvet drapery, baroque chandeliers, gold leaf balconies, theatrical flower arrangements and brilliant fireworks visible through a wide arched window','left'],
+ ['Diamond Skyline','silver, indigo and champagne','a luxurious penthouse celebration with tiered crystal candle holders, sparkling curtains, elegant metallic balloons, satin ribbons and a brilliant panoramic skyline glowing with fireworks','center'],
+ ['Golden Courtyard','warm ochre, evergreen and bronze','a beautifully illuminated historic courtyard with festive fountains, arched stone walkways, lanterns, fresh winter garlands and a champagne table, shimmering golden fireworks overhead','right'],
+ ['Midnight Masquerade','black, deep purple and gold','an opulent masquerade ball still life with an ornate gold mask on red velvet, roses, crystal glasses, flickering candles, jewel-toned decorations and fireworks beyond a grand balcony','left'],
+ ['Starlit Orchard','warm gold, frosted rose and pine','a winter orchard celebration with hundreds of fairy lights on snowy trees, velvet seating, glowing lanterns, delicately decorated tables, golden fireworks visible between tall branches','center'],
+ ['Seaside Countdown','teal, amber and cream','an elegant festive seaside terrace with linen curtains, candles, flowing ribbons, crystal glasses, fragrant flowers, golden fireworks reflected in the dark ocean and warmly lit shoreline','right'],
+ ['Scarlet Midnight','rich ruby, ebony and copper','a luxurious candlelit celebration with a dramatic red rose centerpiece, gilded clock, tall antique windows, deep black velvet, gold confetti and exuberant red and golden fireworks','left'],
+ ['Moonlit Castle','midnight blue, gold and ivory','a romantic castle terrace above a snowy river valley with glowing torches, fur-lined seats, lush winter greenery, elegant crystal table decor and radiant fireworks beyond the towers','center'],
+ ['Winter Market Magic','cranberry, amber and warm ivory','a richly decorated cobblestone winter market after dark, wooden booths sparkling with golden lights, ribbons, evergreen boughs, elaborate festive lanterns, snow and bright fireworks above historic buildings','right'],
+ ['Champagne Garden','rose gold, sage and champagne','an elegant candlelit glass pavilion with cascading jasmine and roses, crystal glasses, golden ornaments, flowing curtains and a rich view of fireworks reflecting in a garden pond','left'],
+ ['Midnight Train','deep emerald, burgundy and polished brass','a glamorous vintage train dining carriage with velvet booths, brass lamp shades, lush flowers, crystal glassware and festive ribbons, spectacular New Year fireworks outside snowy panoramic windows','center']
+];
+const NEW_YEAR_MESSAGES=[
+ 'May the new year fill your life with happiness, love and unforgettable moments.',
+ 'Here is to new beginnings, beautiful memories and endless reasons to celebrate.',
+ 'Wishing you a year filled with joy, warmth and wonderful surprises.',
+ 'May every moment of the coming year sparkle with happiness and hope.'
+];
+function newYearRecipe(day,slot,year,month,n){
+  const [concept,palette,scene,layout]=NEW_YEAR_SCENES[((n*2+slot)%NEW_YEAR_SCENES.length+NEW_YEAR_SCENES.length)%NEW_YEAR_SCENES.length];
+  const target=month===12?year+1:year;
+  const variants=[['Happy','New Year',String(target)],['Cheers to',String(target)],['Welcome',String(target)],['Happy New Year',String(target)]];
+  const motion_style=6+((n*2+slot)%4+4)%4;
+  const position=layout==='center'?'upper central':layout==='right'?'upper right':'upper left';
+  const prompt=`Vertical 9:16 luxurious festive New Year greeting card BACKGROUND, original cinematic editorial photograph, ${scene}. Color palette: ${palette}. Highly detailed immersive composition from foreground to horizon, abundant festive decorations, layered depth, richly textured fabrics, sparkling reflective surfaces, atmospheric warm lights, rich natural contrast, dramatic festive atmosphere and visible fireworks; elegant and full of life, sophisticated not cartoonish. Integrate an unobtrusive darker, lower-contrast ${position} area naturally into the scene for readable typography, preserve surrounding architectural and decorative details; no empty black band, no plain bottom, no flat gradient background. High-end professional photography. NO letters, NO words, NO numerals, NO typography, NO logos, NO watermark, NO people.`;
+  return {id:`cloud-${day}-${slot}-new-year`,title:`New Year ${target} – ${concept}`,headline:variants[((n+slot)%4+4)%4],message:NEW_YEAR_MESSAGES[((n*2+slot)%4+4)%4],category:'New Year',keywords:['new year '+target,'happy new year','animated greeting','luxury celebration','MP4','GIF'],price_eur:1.5,motion_style,visual_style:'rich-new-year',text_layout:layout,prompt,seed:parseInt(digest(day+'|'+slot).slice(0,7),16)};
+}
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 export function recipe(day,slot){
   const [year,month,date]=day.split('-').map(Number),n=Math.floor(Date.UTC(year,month-1,date)/86400000);
+  // Prioritize the upcoming New Year from Dec 22 through Jan 1 without changing historical manifests.
+  if((month===12&&date>=22)||(month===1&&date===1)||(slot===1&&month===1&&date<=5))return newYearRecipe(day,slot,year,month,n);
   // Reserve one slot during the relevant seasonal window, otherwise rotate occasions.
   let theme=(n*2+slot)%8;
   if(slot===1){
