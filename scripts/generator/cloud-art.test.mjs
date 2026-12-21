@@ -36,3 +36,13 @@ test('maximum attempts and resume, seasonal mix, no paid fallback',async()=>{
   assert.equal(requests,2);
  }finally{await rm(root,{recursive:true,force:true});}
 });
+test('New Year seasonal designs use distinct rich scenes, palettes, and typography layouts',()=>{
+ const entries=[];
+ for(let day=22;day<=31;day++)for(let slot=1;slot<=2;slot++)entries.push(recipe('2026-12-'+day,slot));
+ assert.ok(entries.every(p=>p.category==='New Year'&&p.visual_style==='rich-new-year'&&p.title.includes('2027')&&p.prompt.includes('no empty black band')));
+ assert.equal(new Set(entries.map(p=>p.title)).size,entries.length);
+ assert.equal(new Set(entries.map(p=>p.motion_style)).size,4);
+ assert.equal(new Set(entries.map(p=>p.text_layout)).size,3);
+ assert.equal(recipe('2027-01-01',1).category,'New Year');
+ assert.equal(recipe('2026-12-21',1).category,'Christmas');
+});
