@@ -33,11 +33,23 @@ export function makeCsv(cards,board,now){
   });
   return [header,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n')+'\r\n';
 }
-export async function run(folder,board,fetcher=fetch,now=new Date()){
-  const response=await fetcher(BASE+'catalog.json',{cache:'no-store',signal:AbortSignal.timeout(30000)});
-  must(response.ok,'Public site catalog unavailable.');
-  const catalog=await response.json();
-  must(Array.isArray(catalog)&&catalog.length&&new Set(catalog.map(p=>p.id)).size===catalog.length,'Invalid or empty catalog');
+export class PendingDeployment extends Error {}
+export async function readLiveCatalog(fetcher,expected=[],pause=ms=>new Promise(r=>setTimeout(r,ms))){
+  must(Array.isArray(expected)&&expected.every(id=>ID.test(id)),'Invalid pending deployment IDs');
+  for(let attempt=0;attempt<(expected.length?10:1);attempt++){
+    try{
+      const response=await fetcher(BASE+'catalog.json?refresh='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(15000)});
+      must(response.ok,'Public site catalog unavailable.');
+      const catalog=await response.json();
+      must(Array.isArray(catalog)&&catalog.length&&catalog.every(p=>ID.test(p?.id))&&new Set(catalog.map(p=>p.id)).size===catalog.length,'Invalid or empty catalog');
+      if(expected.every(id=>catalog.some(p=>p.id===id)))return catalog;
+    }catch(e){if(!expected.length)throw e;}
+    if(attempt<9){console.log('Waiting for updated public catalog...');await pause(20000);}
+  }
+  throw new PendingDeployment('Website deployment still propagating. Pending receipt retained for next sync.');
+}
+export async function run(folder,board,fetcher=fetch,now=new Date(),expected=[]){
+  const catalog=await readLiveCatalog(fetcher,expected);
   await mkdir(folder,{recursive:true});
   const previous=(await readdir(folder)).filter(n=>/^pinterest-[0-9a-f]{16}\.csv$/.test(n));
   const exported=new Set();
@@ -61,7 +73,11 @@ export async function run(folder,board,fetcher=fetch,now=new Date()){
   return path;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  const [folder,board]=process.argv.slice(2);
-  if(!folder||!board){console.error('Usage: node export-pinterest.mjs <folder> <board>');process.exitCode=1;}
-  else run(resolve(folder),board).catch(e=>{console.error(e.message);process.exitCode=1;});
+  const [folder,board,pending]=process.argv.slice(2);
+  if(!folder||!board){console.error('Usage: node export-pinterest.mjs <folder> <board> [pending-receipt]');process.exitCode=1;}
+  else (async()=>{
+    const expected=pending?JSON.parse((await readFile(pending,'utf8')).replace(/^\uFEFF/,'')).ids:[];
+    must(!pending||Array.isArray(expected)&&expected.length>0,'Invalid pending receipt');
+    await run(resolve(folder),board,fetch,new Date(),expected);
+  })().catch(e=>{console.error(e.message);process.exitCode=e instanceof PendingDeployment?2:1;});
 }
