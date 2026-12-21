@@ -14,6 +14,16 @@ $State=Join-Path $env:LOCALAPPDATA 'GoldenWishes\studio-connection'
 New-Item -ItemType Directory -Force -Path $State,$OutputDir | Out-Null
 $OutputDir=(Resolve-Path $OutputDir).Path
 $SessionFile=Join-Path $State 'refresh.dpapi'
+$next=Join-Path $State 'refresh.next'
+function Commit-RefreshFile {
+    # Windows PowerShell 5.1 can marshal a null backup path as an empty string.
+    # Use a real backup path on the same volume for atomic replacement.
+    if(Test-Path -LiteralPath $SessionFile){
+        $backup=Join-Path $State ('refresh-backup-'+[guid]::NewGuid().ToString('N')+'.dpapi')
+        [IO.File]::Replace($next,$SessionFile,$backup)
+        Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue
+    }else{[IO.File]::Move($next,$SessionFile)}
+}
 # Avoid simultaneous scheduled/manual refresh and import.
 $lock=[System.IO.File]::Open((Join-Path $State 'run.lock'),[System.IO.FileMode]::OpenOrCreate,[System.IO.FileAccess]::ReadWrite,[System.IO.FileShare]::None)
 try {
@@ -34,6 +44,15 @@ try {
     node (Join-Path $PSScriptRoot 'studio-import.mjs') $OutputDir --dry-run
     if ($LASTEXITCODE -ne 0) { throw 'Package validation failed; nothing imported.' }
     $headers=@{apikey=$Key}
+    # A previous failed atomic replace may have left the already rotated token.
+    # Restore the newer DPAPI-encrypted session before contacting Supabase again.
+    if(-not $Connect -and (Test-Path -LiteralPath $next)){
+        $pendingSecure=Get-Content -LiteralPath $next -Raw | ConvertTo-SecureString
+        if($pendingSecure.Length -eq 0){throw 'Pending session is empty; reconnect with -Connect.'}
+        $pendingSecure=$null
+        Commit-RefreshFile
+        Write-Host 'Recovered pending encrypted Studio session.'
+    }
     if ($Connect -or -not (Test-Path -LiteralPath $SessionFile)) {
         if (-not $Connect) { throw 'Connect once with -Connect in an interactive PowerShell.' }
         Write-Host 'Connect your existing Golden Wishes Studio administrator account.'
@@ -54,9 +73,8 @@ try {
     $admin=Invoke-RestMethod -Uri "$Url/rest/v1/rpc/is_admin" -Headers @{apikey=$Key;Authorization="Bearer $($session.access_token)"} -Method Post -ContentType 'application/json' -Body '{}'
     if($admin -ne $true){throw 'Account is not a Studio administrator.'}
     $encrypted=ConvertFrom-SecureString (ConvertTo-SecureString $session.refresh_token -AsPlainText -Force)
-    $next=Join-Path $State 'refresh.next'
     Set-Content -LiteralPath $next -Value $encrypted -Encoding ASCII -NoNewline
-    if(Test-Path -LiteralPath $SessionFile){[IO.File]::Replace($next,$SessionFile,$null)}else{[IO.File]::Move($next,$SessionFile)}
+    Commit-RefreshFile
     # JWT supplied on stdin only, never as an argument or stored as plaintext.
     $session.access_token | node (Join-Path $PSScriptRoot 'studio-import.mjs') $OutputDir
     if($LASTEXITCODE -ne 0){throw 'Import incomplete. Existing drafts remain private. Rerun after checking the error.'}
