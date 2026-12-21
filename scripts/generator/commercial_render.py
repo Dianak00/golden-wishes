@@ -21,6 +21,13 @@ def wrap(text,f,maxwidth):
     return out
 def typography(entry):
     layer=Image.new('RGBA',(W,H));d=ImageDraw.Draw(layer)
+    if entry.get('visual_style')=='rich-new-year':
+        # Reuse the actual animation typography layout for a matching static card.
+        composed=Image.new('RGBA',(EW,EH))
+        for im,mask,glow,y,start,is_title in title_parts(entry):
+            if glow is not None:composed.alpha_composite(opacity(glow,.68),(0,y))
+            composed.alpha_composite(im,(0,y))
+        return composed.resize((W,H),Image.Resampling.LANCZOS)
     y=225
     gold=(*style_for(entry)[0],255);cream=(255,246,231,255)
     for line in entry['headline']:
@@ -57,34 +64,43 @@ STYLES=[
     ((255,226,155),(255,172,55),'rise','twinkle','ribbon'),
     ((236,211,255),(178,111,255),'scale','diagonal','petals'),
     ((211,255,224),(94,210,167),'slide','pulse','drift'),
+    ((255,231,157),(242,153,54),'rise','sweep','fireworks'),
+    ((255,214,221),(248,131,166),'scale','diagonal','confetti'),
+    ((224,244,255),(121,194,255),'slide','reverse','comets'),
+    ((255,231,182),(255,180,90),'rise','twinkle','ribbon'),
 ]
 def style_for(entry):
-    idx=entry.get('motion_style',int(hashlib.sha256(entry['id'].encode()).hexdigest()[:8],16)%len(STYLES))
+    idx=entry.get('motion_style',int(hashlib.sha256(entry['id'].encode()).hexdigest()[:8],16)%6)
     return STYLES[int(idx)%len(STYLES)]
 def title_parts(entry):
     result=[]
-    y=150; gold=(*style_for(entry)[0],255);cream=(255,246,231,255)
+    rich=entry.get('visual_style')=='rich-new-year'
+    x={'left':300,'right':420}.get(entry.get('text_layout'),360) if rich else 360
+    y=92 if rich else 150
+    maxwidth=536 if rich else 565
+    gold=(*style_for(entry)[0],255);cream=(255,246,231,255)
     for j,line in enumerate(entry['headline']):
-        n=95
-        while font(n,True).getlength(line)>565 and n>30:n-=1
-        f=font(n,True)
+        italic=not (rich and (j==0 or line.isdigit()))
+        n=(64 if j==0 else 108 if line.isdigit() else 91) if rich else 95
+        while font(n,italic).getlength(line)>maxwidth and n>30:n-=1
+        f=font(n,italic)
         layer=Image.new('RGBA',(EW,n+24));d=ImageDraw.Draw(layer)
-        d.text((360,7),line,font=f,anchor='mt',fill=(38,10,4,210))
-        d.text((360,4),line,font=f,anchor='mt',fill=gold,stroke_width=1,stroke_fill=(146,77,34,190))
+        d.text((x,7),line,font=f,anchor='mt',fill=(38,10,4,210))
+        d.text((x,4),line,font=f,anchor='mt',fill=gold,stroke_width=1,stroke_fill=(146,77,34,190))
         mask=Image.new('L',layer.size)
-        ImageDraw.Draw(mask).text((360,4),line,font=f,anchor='mt',fill=255)
+        ImageDraw.Draw(mask).text((x,4),line,font=f,anchor='mt',fill=255)
         glow=Image.new('RGBA',layer.size,(*style_for(entry)[1],0))
         glow.putalpha(mask.filter(ImageFilter.GaussianBlur(8)).point(lambda v:int(v*.76)))
         result.append((layer,mask,glow,y,0.45+j*0.95,True))
         y+=n+8
     y+=16
     layer=Image.new('RGBA',(EW,22));d=ImageDraw.Draw(layer)
-    for x1,x2 in [(233,346),(374,487)]:d.line((x1,10,x2,10),fill=gold,width=2)
-    d.polygon([(360,4),(366,10),(360,16),(354,10)],fill=gold)
+    for x1,x2 in [(x-127,x-14),(x+14,x+127)]:d.line((x1,10,x2,10),fill=gold,width=2)
+    d.polygon([(x,4),(x+6,10),(x,16),(x-6,10)],fill=gold)
     result.append((layer,None,None,y,2.45,False))
-    for j,line in enumerate(wrap(entry['message'],font(25),535)):
+    for j,line in enumerate(wrap(entry['message'],font(25),510 if rich else 535)):
         layer=Image.new('RGBA',(EW,44)); d=ImageDraw.Draw(layer)
-        d.text((360,3),line,font=font(25),anchor='mt',fill=cream,stroke_width=1,stroke_fill=(43,18,15,175))
+        d.text((x,3),line,font=font(25),anchor='mt',fill=cream,stroke_width=1,stroke_fill=(43,18,15,175))
         result.append((layer,None,None,y+40+j*36,3.1+j*.5,False))
     return result
 def sprite(radius,color):
@@ -98,7 +114,7 @@ def sparkle(d,x,y,r,a):
     if a<5:return
     d.polygon([(x,y-r*1.9),(x+r*.18,y-r*.18),(x+r,y),(x+r*.18,y+r*.18),(x,y+r*1.9),(x-r*.18,y+r*.18),(x-r,y),(x-r*.18,y-r*.18)],fill=(255,229,167,a))
     d.ellipse((x-1.2,y-1.2,x+1.2,y+1.2),fill=(255,255,236,a))
-def motion_frame(t,parts,particles,sprites,anchors,style):
+def motion_frame(t,parts,particles,sprites,anchors,style,hero_points=None):
     color,light,entrance,shine_mode,trail=style
     layer=Image.new('RGBA',(EW,EH))
     # Local illumination over the existing candles; no hard-edged flashing.
@@ -111,6 +127,8 @@ def motion_frame(t,parts,particles,sprites,anchors,style):
         if trail=='snow':yy=(y+v*t)%EH;xx=x+24*math.sin(t*.6+p)
         elif trail=='drift':yy=(y+15*math.sin(t*.8+p))%EH;xx=(x+v*t)%EW
         elif trail=='petals':yy=(y+v*t*.8)%EH;xx=x+38*math.sin(t*1.3+p)
+        elif trail=='confetti':yy=(y+v*t*1.5)%EH;xx=x+42*math.sin(t*1.4+p)
+        elif trail=='comets':yy=(y+v*t*.6)%EH;xx=(x+v*t*.8)%EW
         else:yy=(y-v*t)%EH;xx=x+14*math.sin(t*.8+p)
         if 126<xx<594 and 118<yy<495:continue
         twinkle=(.5+.5*math.sin(t*2.5+p))**3
@@ -131,6 +149,13 @@ def motion_frame(t,parts,particles,sprites,anchors,style):
             elif trail=='burst':
                 angle=k*2.399+side;dist=25+350*q
                 x=360+math.cos(angle)*dist;y=820+math.sin(angle)*dist
+            elif trail=='fireworks':
+                angle=k*2.399+side;dist=30+285*q
+                x=360+side*210+math.cos(angle)*dist;y=360+math.sin(angle)*dist+60*q*q
+            elif trail=='confetti':
+                x=360+side*(305-130*q)+95*math.sin(q*math.tau+k*.4);y=30+1150*q
+            elif trail=='comets':
+                x=(35+635*q if side>0 else 685-635*q);y=70+1060*q+55*math.sin(q*math.tau)
             elif trail=='orbit':
                 x=360+side*290*math.cos(q*math.tau);y=650+440*math.sin(q*math.tau)
             elif trail=='ribbon':
@@ -147,7 +172,7 @@ def motion_frame(t,parts,particles,sprites,anchors,style):
     # Larger, unmistakable starbursts at different moments; short smooth pulses.
     hero=[(80,102),(630,162),(151,249),(559,292),(107,465),(620,515),
           (171,616),(558,739),(90,925),(630,1018),(278,1118),(490,1160)]
-    for k,(x,y) in enumerate(hero):
+    for k,(x,y) in enumerate(hero_points if hero_points is not None else hero):
         cycle=(t-.24*k)%3.7
         strength=math.sin(math.pi*cycle/.94)**2 if cycle<.94 else 0
         if strength<.025:continue
@@ -206,7 +231,8 @@ def render_motion(bg,entry,tmp):
     parts=title_parts(entry)
     rng=random.Random(entry['id'])
     particles=[]
-    for _ in range(110):
+    rich=entry.get('visual_style')=='rich-new-year'
+    for _ in range(155 if rich else 110):
         side=rng.choice((-1,1));x=rng.uniform(14,210) if side<0 else rng.uniform(510,706)
         if rng.random()<.25:x=rng.uniform(20,700)
         particles.append((x,rng.uniform(0,EH),rng.uniform(.65,4.1),rng.uniform(0,math.tau),rng.uniform(8,46),side))
@@ -216,6 +242,9 @@ def render_motion(bg,entry,tmp):
     anchors=[(x*EW,y*EH,i*2.4) for i,(x,y) in enumerate(entry.get('glow_points',known_points.get(entry['id'],[])))]
     style=style_for(entry)
     sprites={r:sprite(r,style[1]) for r in (12,48)}
+    hero=([(rng.randrange(55,180),rng.randrange(70,1160)) for _ in range(5)]
+        +[(rng.randrange(540,665),rng.randrange(70,1160)) for _ in range(5)]
+        +[(rng.randrange(150,570),rng.randrange(600,1200)) for _ in range(4)]) if rich else None
     cmd=['ffmpeg','-v','error','-y','-threads','2','-f','rawvideo','-pixel_format','rgba','-video_size',f'{EW}x{EH}','-framerate',str(FPS),'-i','-',
         '-loop','1','-framerate',str(FPS),'-i',str(tmp/'background.png'),'-filter_complex_threads','1',
         '-filter_complex',f'[0:v]scale={W}:{H}:flags=bicubic[fx];[1:v][fx]overlay=0:0:format=auto,format=yuv420p',
@@ -223,7 +252,7 @@ def render_motion(bg,entry,tmp):
     with subprocess.Popen(cmd,stdin=subprocess.PIPE) as proc:
         try:
             for i in range(FPS*SECONDS):
-                fx=motion_frame(i/FPS,parts,particles,sprites,anchors,style)
+                fx=motion_frame(i/FPS,parts,particles,sprites,anchors,style,hero)
                 proc.stdin.write(fx.tobytes())
         finally:proc.stdin.close()
         if proc.wait():raise RuntimeError('Cinematic export failed')
@@ -242,6 +271,15 @@ def export(entry,source,out):
     try:
         with Image.open(source) as im:
             bg=ImageOps.fit(im.convert('RGB'),(W,H),Image.Resampling.LANCZOS)
+        if entry.get('visual_style')=='rich-new-year':
+            # Soft localized optical shading improves readability without a blank band.
+            x={'left':.417,'right':.583}.get(entry.get('text_layout'),.5)
+            shade=Image.new('L',(180,320))
+            shade.putdata([int(175*math.exp(-(((a/180-x)/.37)**2+((b/320-.20)/.21)**2)*1.6))
+                for b in range(320) for a in range(180)])
+            dark=Image.new('RGBA',(W,H),(16,10,18,0))
+            dark.putalpha(shade.resize((W,H),Image.Resampling.BICUBIC))
+            bg=Image.alpha_composite(bg.convert('RGBA'),dark).convert('RGB')
         overlay=typography(entry)
         Image.alpha_composite(bg.convert('RGBA'),overlay).convert('RGB').save(tmp/'card.png')
         bg.save(tmp/'background.png')
