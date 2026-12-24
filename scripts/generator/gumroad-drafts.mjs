@@ -1,8 +1,10 @@
 // Only create unpublished digital products using the official Gumroad CLI.
-// No publish, update, delete or payment operations are implemented.
+// Only thumbnail-specific media writes are allowed for already-created products.
+// No publish, generic update, delete or payment operations are implemented.
 import { readPackage } from './studio-import.mjs';
-import { readFile, readdir, writeFile, rename } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readFile, readdir, writeFile, rename, mkdtemp, rm } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
@@ -18,12 +20,12 @@ export function gumroadTags(m){
     .filter(v=>v.length>0&&v.length<20);
   return [...new Set(values)].slice(0,5);
 }
-export function draftArgs(dir,pkg){
+export function draftArgs(dir,pkg,thumbnail=join(dir,'gumroad-thumbnail.png')){
   const {m,slug}=pkg;
   return ['products','create','--draft','--type','digital','--price','1.50','--currency','eur',
     '--name',m.title,'--description',html(m.description),'--custom-permalink',slug,
     '--file',join(dir,'buyer.zip'),'--file-name','Golden Wishes - greeting card.zip',
-    '--cover-image',join(dir,'cover.png'),'--preview-video',join(dir,'preview.mp4'),
+    '--cover-image',join(dir,'cover.png'),'--preview-video',join(dir,'preview.mp4'),'--thumbnail',thumbnail,
     ...gumroadTags(m).flatMap(k=>['--tag',k]),'--json','--no-input','--quiet'];
 }
 export function checkPlan(plan,slug){
@@ -32,6 +34,66 @@ export function checkPlan(plan,slug){
     [true,'true'].includes(b?.draft)&&Number(b?.price)===150&&
     String(b?.price_currency_type).toLowerCase()==='eur'&&b?.custom_permalink===slug,
     'CLI dry-run did not confirm a private EUR 1.50 draft; stopped before upload.');
+  requireThat(plan.uploads?.some(u=>u.kind==='thumbnail'),'CLI dry-run did not include the catalog thumbnail; stopped before upload.');
+}
+// Prepare a 720x720 thumbnail from the verified, already watermarked public cover.
+// No crop of the greeting itself, no buyer file, no AI calls and no extra fees.
+export const THUMB_FILTER='[0:v]split=2[bg][fg];[bg]scale=720:720:force_original_aspect_ratio=increase,crop=720:720,gblur=sigma=25,eq=brightness=-0.16[back];[fg]scale=720:720:force_original_aspect_ratio=decrease[front];[back][front]overlay=(W-w)/2:(H-h)/2';
+export async function makeThumbnail(dir){
+  const work=await mkdtemp(join(tmpdir(),'gw-thumb-'));
+  const path=join(work,'thumbnail.png');
+  try{
+    const r=spawnSync('docker',['run','--rm','--network','none','--entrypoint','ffmpeg',
+      '--mount','type=bind,source='+resolve(dir)+',target=/source,readonly',
+      '--mount','type=bind,source='+resolve(work)+',target=/output',
+      'golden-wishes-generator:v1','-v','error','-y','-threads','2','-i','/source/cover.png',
+      '-filter_complex_threads','1','-filter_complex',THUMB_FILTER,'-frames:v','1','-threads','1','/output/thumbnail.png'],
+      {encoding:'utf8',windowsHide:true,timeout:120000});
+    requireThat(!r.error&&r.status===0,'Thumbnail render failed; check Docker Desktop.');
+    const b=await readFile(path);
+    requireThat(b.length>1000&&b.length<50_000_000&&b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))&&b.readUInt32BE(16)===720&&b.readUInt32BE(20)===720,'Invalid thumbnail image.');
+    return {path,cleanup:()=>rm(work,{recursive:true,force:true})};
+  }catch(e){await rm(work,{recursive:true,force:true});throw e;}
+}
+function verifyExisting(p,j,pkg,store){
+  const match=[p?.short_url,p?.url,p?.product_url].some(v=>{
+    try{const u=new URL(v);return u.protocol==='https:'&&u.hostname===store+'.gumroad.com'&&u.pathname.replace(/\/$/,'')==='/l/'+pkg.slug;}catch{return false;}
+  });
+  requireThat(p?.id===j.id&&(match||p.custom_permalink===pkg.slug)&&typeof p.published==='boolean',
+    'Existing Gumroad product identity/status could not be confirmed; left untouched.');
+  requireThat(Object.hasOwn(p,'thumbnail_url')&&(p.thumbnail_url===null||typeof p.thumbnail_url==='string'),
+    'Gumroad did not report thumbnail status; left untouched.');
+}
+export async function repairThumbnail(dir,pkg,call,live,store,prepare=makeThumbnail){
+  let j;
+  try{j=JSON.parse(await readFile(join(dir,'gumroad-draft.json'),'utf8'));}catch(e){
+    if(e.code==='ENOENT'){console.log('Skipped: no Gumroad journal:',pkg.slug);return 'skipped';}throw e;
+  }
+  if(j.status!=='created'){console.log('Skipped: unresolved journal:',pkg.slug);return 'skipped';}
+  requireThat(j.signature===pkg.signature&&j.slug===pkg.slug&&j.account===store&&typeof j.id==='string'&&/^[A-Za-z0-9_+=-]+$/.test(j.id),'Gumroad journal mismatch; no changes.');
+  const view=()=>call(['products','view',j.id,'--json','--no-input','--quiet'])?.product;
+  const before=view();verifyExisting(before,j,pkg,store);
+  if(before.thumbnail_url){console.log('Thumbnail already exists:',pkg.slug);return 'skipped';}
+  const thumb=await prepare(dir);
+  try{
+    const args=['products','thumbnail','set',j.id,'--image',thumb.path,'--json','--no-input','--quiet'];
+    const plan=call([...args,'--dry-run']);
+    const follow=plan?.follow_up_requests;
+    requireThat(plan?.dry_run===true&&plan.uploads?.length===1&&plan.uploads[0].kind==='thumbnail'&&
+      plan.request?.method==='POST'&&plan.request.path==='/direct_uploads'&&
+      follow?.length===1&&follow[0].method==='POST'&&
+      decodeURIComponent(follow[0].path)==='/products/'+j.id+'/thumbnail',
+      'CLI dry run did not confirm only the exact product thumbnail.');
+    if(!live){console.log('Missing thumbnail (plan only):',pkg.slug);return 'planned';}
+    // Recheck immediately before the one authorized media mutation.
+    const current=view();verifyExisting(current,j,pkg,store);
+    if(current.thumbnail_url){console.log('Thumbnail now exists:',pkg.slug);return 'skipped';}
+    call(args);
+    const after=view();verifyExisting(after,j,pkg,store);
+    requireThat(after.thumbnail_url&&after.published===current.published&&String(after.price)===String(current.price),
+      'Thumbnail or unchanged publication/price not yet confirmed; inspect Gumroad before retrying.');
+    console.log('Thumbnail verified:',pkg.slug);return 'updated';
+  }finally{await thumb.cleanup();}
 }
 function cli(exe,args){
   const env={...process.env};
@@ -56,7 +118,7 @@ export function matchingProducts(products,pkg){
     try{return new URL(v).pathname.replace(/\/$/,'').split('/').pop()===pkg.slug;}catch{return v===pkg.slug;}
   }));
 }
-export async function createDraft(dir,pkg,call,live,account,recover=false){
+export async function createDraft(dir,pkg,call,live,account,recover=false,prepare=makeThumbnail){
   const state=join(dir,'gumroad-draft.json');
   let previous;
   try{previous=JSON.parse(await readFile(state,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
@@ -76,7 +138,9 @@ export async function createDraft(dir,pkg,call,live,account,recover=false){
     console.log('No matching listing in the complete catalog; retry explicitly authorized.');
 
   }
-  const args=draftArgs(dir,pkg);
+  const thumb=await prepare(dir);
+  try{
+  const args=draftArgs(dir,pkg,thumb.path);
   checkPlan(call([...args,'--dry-run']),pkg.slug);
   if(!live){console.log('Verified unpublished EUR 1.50 plan:',pkg.slug);return;}
   const journal={signature:pkg.signature,slug:pkg.slug,account,status:'attempted'};
@@ -93,11 +157,13 @@ export async function createDraft(dir,pkg,call,live,account,recover=false){
   await writeFile(state+'.next',JSON.stringify({...pending,status:'created'},null,2),{flag:'wx'});
   await rename(state+'.next',state);
   console.log('Gumroad private draft created: '+mSafe(pkg.m.title)+' | EUR 1.50 | '+p.id);
+  if(!verified.thumbnail_url)console.warn('Thumbnail not yet visible in product response; check with -ThumbnailPlan.');
+  }finally{await thumb.cleanup();}
 }
 function mSafe(s){return s.replace(/[\u0000-\u001f\u007f]/g,' ');}
 async function main(){
   const [exe,folder,store,mode,recovery]=process.argv.slice(2);
-  requireThat(exe&&folder&&/^[a-z0-9-]+$/.test(store)&&['--dry-run','--create-drafts'].includes(mode),'Invalid arguments');
+  requireThat(exe&&folder&&/^[a-z0-9-]+$/.test(store)&&['--dry-run','--create-drafts','--thumbnail-plan','--apply-thumbnails'].includes(mode),'Invalid arguments');
   const call=args=>cli(exe,args);
   const u=call(['user','--json','--no-input','--quiet']).user;
   const name=String(u?.username||'').toLowerCase();
@@ -106,7 +172,18 @@ async function main(){
   requireThat(name===store||validUrl,'Signed-in store did not match '+store+'; no uploads made.');
   const dirs=(await readdir(folder,{withFileTypes:true})).filter(d=>d.isDirectory()&&/^premium-cloud-\d{4}-\d{2}-\d{2}-[12]-[a-z0-9-]+-motion-v2$/.test(d.name)).map(d=>join(folder,d.name)).sort();
   requireThat(dirs.length,'No generated cloud product packages found.');
+  if(mode==='--thumbnail-plan'||mode==='--apply-thumbnails'){
+    let failed=0;const counts={planned:0,updated:0,skipped:0};
+    for(const dir of dirs){
+      try{const status=await repairThumbnail(dir,await readPackage(dir),call,mode==='--apply-thumbnails',store);counts[status]++;}
+      catch(e){failed++;console.error('Thumbnail check stopped for '+dir.split(/[\\/]/).pop()+': '+e.message);}
+    }
+    console.log('Thumbnail summary:',JSON.stringify({...counts,failed}));
+    if(failed)process.exitCode=1;
+    return;
+  }
   for(const dir of dirs)await createDraft(dir,await readPackage(dir),call,mode==='--create-drafts',store,recovery==='--recover-missing');
   console.log('Finished; no publication commands executed.');
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(e=>{console.error(e.message);process.exitCode=1;});
+
