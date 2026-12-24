@@ -2,6 +2,8 @@ param(
     [switch]$Setup,
     [switch]$CreateDrafts,
     [switch]$RecoverMissing,
+    [switch]$ThumbnailPlan,
+    [switch]$AddThumbnails,
     [string]$Store='dseller',
     [string]$OutputDir="$env:USERPROFILE\GoldenWishes_Generated"
 )
@@ -31,6 +33,17 @@ if($Setup){
     & $exe auth login
     if($LASTEXITCODE -ne 0){throw 'Gumroad sign-in failed.'}
 }
+if(($ThumbnailPlan -or $AddThumbnails) -and ($CreateDrafts -or $RecoverMissing -or $Setup)){throw 'Thumbnail mode must run separately from draft creation.'}
+if($ThumbnailPlan -or $AddThumbnails){
+    node (Join-Path $PSScriptRoot 'gumroad-drafts.mjs') $exe $OutputDir $Store '--thumbnail-plan'
+    if($LASTEXITCODE -ne 0){throw 'Thumbnail plan stopped; nothing uploaded.'}
+    if(!$AddThumbnails){return}
+    $confirm=Read-Host 'Type THUMBNAILS to add only missing thumbnails listed above; no product publication or price changes'
+    if($confirm -cne 'THUMBNAILS'){throw 'Stopped without changes.'}
+    node (Join-Path $PSScriptRoot 'gumroad-drafts.mjs') $exe $OutputDir $Store '--apply-thumbnails'
+    if($LASTEXITCODE -ne 0){throw 'Some thumbnail checks failed; inspect results above.'}
+    return
+}
 $mode=if($CreateDrafts){'--create-drafts'}else{'--dry-run'}
 $recovery=@()
 if($RecoverMissing){
@@ -41,3 +54,4 @@ if($RecoverMissing){
 }
 node (Join-Path $PSScriptRoot 'gumroad-drafts.mjs') $exe $OutputDir $Store $mode @recovery
 if($LASTEXITCODE -ne 0){throw 'Gumroad draft preparation stopped. No automatic retry.'}
+
