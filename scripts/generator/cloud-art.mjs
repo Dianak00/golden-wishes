@@ -54,14 +54,33 @@ const NEW_YEAR_MESSAGES=[
  'Wishing you a year filled with joy, warmth and wonderful surprises.',
  'May every moment of the coming year sparkle with happiness and hope.'
 ];
+// Rotate full editorial art directions, not just the color of a fixed template.
+export const DESIGN_PROFILES=[
+  ['gala','center','lower centre','an illuminated skyline and festive foreground framing the typography'],
+  ['editorial','left','upper left','an asymmetrical composition with the principal subject on the right'],
+  ['deco','center','middle','symmetrical Art Deco-inspired architecture and golden details framing the centre'],
+  ['nocturne','right','middle right','a dramatic scenic subject on the left and a subtle atmospheric pocket on the right'],
+  ['poetry','left','lower left','a lush detailed foreground and a natural shadow pocket at the lower left'],
+  ['poster','center','upper centre','dramatic perspective with rich festive details framing a large headline'],
+  ['letterpress','right','upper right','an elegant diagonal arrangement with the main subject lower left'],
+  ['cinema','center','lower centre','a sweeping cinematic view with atmosphere behind a lower headline'],
+  ['couture','left','middle left','a magazine-style composition with decorative highlights on the right'],
+  ['invitation','center','middle','a richly decorated invitation-like composition with an open central pocket'],
+  ['modern','right','lower right','a contemporary editorial composition with prominent detail above and to the left'],
+  ['starlight','center','upper centre','a radiant festive scene with an atmospheric softly lit sky']
+];
+function artDirection(n,slot){
+  const [design_profile,text_layout,position,composition]=DESIGN_PROFILES[((n*2+slot)%DESIGN_PROFILES.length+DESIGN_PROFILES.length)%DESIGN_PROFILES.length];
+  return {design_profile,text_layout,position,composition};
+}
 function newYearRecipe(day,slot,year,month,n){
   const [concept,palette,scene,layout]=NEW_YEAR_SCENES[((n*2+slot)%NEW_YEAR_SCENES.length+NEW_YEAR_SCENES.length)%NEW_YEAR_SCENES.length];
   const target=month===12?year+1:year;
   const variants=[['Happy','New Year',String(target)],['Cheers to',String(target)],['Welcome',String(target)],['Happy New Year',String(target)]];
   const motion_style=6+((n*2+slot)%4+4)%4;
-  const position=layout==='center'?'upper central':layout==='right'?'upper right':'upper left';
-  const prompt=`Vertical 9:16 luxurious festive New Year greeting card BACKGROUND, original cinematic editorial photograph, ${scene}. Color palette: ${palette}. Highly detailed immersive composition from foreground to horizon, abundant festive decorations, layered depth, richly textured fabrics, sparkling reflective surfaces, atmospheric warm lights, rich natural contrast, dramatic festive atmosphere and visible fireworks; elegant and full of life, sophisticated not cartoonish. Integrate an unobtrusive darker, lower-contrast ${position} area naturally into the scene for readable typography, preserve surrounding architectural and decorative details; no empty black band, no plain bottom, no flat gradient background. High-end professional photography. NO letters, NO words, NO numerals, NO typography, NO logos, NO watermark, NO people.`;
-  return {id:`cloud-${day}-${slot}-new-year`,title:`New Year ${target} – ${concept}`,headline:variants[((n+slot)%4+4)%4],message:NEW_YEAR_MESSAGES[((n*2+slot)%4+4)%4],category:'New Year',keywords:['new year '+target,'happy new year','animated greeting','luxury celebration','MP4','GIF'],price_eur:1.5,motion_style,visual_style:'rich-new-year',text_layout:layout,prompt,seed:parseInt(digest(day+'|'+slot).slice(0,7),16)};
+  const {design_profile,text_layout,position,composition}=artDirection(n,slot);
+  const prompt=`Vertical 9:16 luxurious festive New Year greeting card BACKGROUND, original cinematic editorial photograph, ${scene}. Color palette: ${palette}. Art direction: ${composition}. Highly detailed immersive composition from foreground to horizon, abundant festive decorations, layered depth, richly textured fabrics, sparkling reflective surfaces, atmospheric warm lights, rich natural contrast, dramatic festive atmosphere and visible fireworks; elegant and full of life, sophisticated not cartoonish. Integrate an unobtrusive darker, lower-contrast ${position} area naturally into the scene for readable typography, preserve surrounding architectural and decorative details; no empty black band, no plain bottom, no flat gradient background. High-end professional photography. NO letters, NO words, NO numerals, NO typography, NO logos, NO watermark, NO people.`;
+  return {id:`cloud-${day}-${slot}-new-year`,title:`New Year ${target} – ${concept}`,headline:variants[((n+slot)%4+4)%4],message:NEW_YEAR_MESSAGES[((n*2+slot)%4+4)%4],category:'New Year',keywords:['new year '+target,'happy new year','animated greeting','luxury celebration','MP4','GIF'],price_eur:1.5,motion_style,visual_style:'rich-new-year',design_profile,text_layout,prompt,seed:parseInt(digest(day+'|'+slot).slice(0,7),16)};
 }
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
@@ -80,8 +99,9 @@ export function recipe(day,slot){
   const [category,headline,message,...scenes]=THEMES[theme];
   const scene=scenes[Math.floor(n/4+slot)%scenes.length],color=COLORS[(n+slot)%COLORS.length];
   const seed=parseInt(digest(day+'|'+slot).slice(0,7),16);
-  const prompt=`Vertical 9:16 premium greeting card BACKGROUND, luxury editorial photography, ${scene}, color palette ${color}, photorealistic tactile details, cinematic depth of field. Composition is essential: objects and flowers occupy LOWER 60 percent only, upper 40 percent plain uncluttered dark softly lit negative space for later typography, main subject near bottom, subtle decorative glimmers along edges. Beautiful dramatic professional lighting, high detail, no text, no typography, no letters, no logo, no watermark, no people.`;
-  return {id:`cloud-${day}-${slot}-${slug(category)}`,title:`${category} – ${color.replace(/\b\w/g,c=>c.toUpperCase())}`,headline,message,category,keywords:[category.toLowerCase(),'animated greeting card','luxury digital card','MP4','GIF'],price_eur:1.5,motion_style:(n*2+slot)%6,prompt,seed};
+  const art=artDirection(n,slot);
+  const prompt=day>='2026-12-24'?`Vertical 9:16 premium greeting card BACKGROUND, richly textured luxury editorial photography, ${scene}, color palette ${color}. Art direction: ${art.composition}. Integrate a naturally darker low-contrast ${art.position} pocket for readable typography without obscuring the main subject. Layered foreground and background, realistic lighting and abundant decor, no empty black band, no flat gradient. No text, no letters, no numerals, no logo, no watermark, no people.`:`Vertical 9:16 premium greeting card BACKGROUND, luxury editorial photography, ${scene}, color palette ${color}, photorealistic tactile details, cinematic depth of field. Composition is essential: objects and flowers occupy LOWER 60 percent only, upper 40 percent plain uncluttered dark softly lit negative space for later typography, main subject near bottom, subtle decorative glimmers along edges. Beautiful dramatic professional lighting, high detail, no text, no typography, no letters, no logo, no watermark, no people.`;
+  return {id:`cloud-${day}-${slot}-${slug(category)}`,title:`${category} – ${color.replace(/\b\w/g,c=>c.toUpperCase())}`,headline,message,category,keywords:[category.toLowerCase(),'animated greeting card','luxury digital card','MP4','GIF'],price_eur:1.5,motion_style:(n*2+slot)%6,...(day>='2026-12-24'?{design_profile:art.design_profile,text_layout:art.text_layout}:{}),prompt,seed};
 }
 export async function imageRequest(account,token,entry,fetcher=fetch){
   if(!/^[a-f0-9]{32}$/i.test(account))throw new Error('Invalid Cloudflare Account ID');
@@ -129,3 +149,4 @@ async function cli(){
   await generateDay(root,day,Number(count),JSON.parse(input));
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)cli().catch(e=>{console.error(e.message);process.exitCode=1;});
+
