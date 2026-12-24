@@ -21,7 +21,7 @@ def wrap(text,f,maxwidth):
     return out
 def typography(entry):
     layer=Image.new('RGBA',(W,H));d=ImageDraw.Draw(layer)
-    if entry.get('visual_style')=='rich-new-year':
+    if entry.get('design_profile') or entry.get('visual_style')=='rich-new-year':
         # Reuse the actual animation typography layout for a matching static card.
         composed=Image.new('RGBA',(EW,EH))
         for im,mask,glow,y,start,is_title in title_parts(entry):
@@ -72,7 +72,84 @@ STYLES=[
 def style_for(entry):
     idx=entry.get('motion_style',int(hashlib.sha256(entry['id'].encode()).hexdigest()[:8],16)%6)
     return STYLES[int(idx)%len(STYLES)]
+# Profile: font, numeral font, alignment, top, headline/year size, casing, ornament, color accent.
+# All fonts are shipped in the existing fonts-dejavu-core/extra Docker image.
+DESIGNS={
+    'gala': ('Serif-BoldItalic','Serif', 'center',765,85,146,'normal','diamond',(255,224,156)),
+    'editorial': ('SansCondensed-Bold','Sans-Bold','left',105,87,130,'upper','rule',(255,244,221)),
+    'deco': ('Sans-ExtraLight','Sans-ExtraLight','center',435,76,168,'upper','deco',(255,219,132)),
+    'nocturne': ('SerifCondensed-Bold','Serif-Bold','right',420,81,132,'normal','double',(233,241,255)),
+    'poetry': ('Serif-Italic','Serif-Italic','left',755,84,112,'normal','dot',(255,224,231)),
+    'poster': ('Sans-Bold','SansCondensed-Bold','center',75,86,188,'upper','none',(255,243,223)),
+    'letterpress': ('SerifCondensed','SerifCondensed','right',105,75,126,'normal','rule',(255,227,173)),
+    'cinema': ('Sans-ExtraLight','Sans-Bold','center',800,63,143,'upper','double',(222,240,255)),
+    'couture': ('Serif-Bold','Serif-BoldItalic','left',395,97,139,'normal','none',(255,232,198)),
+    'invitation': ('SerifCondensed-Italic','Serif','center',455,88,124,'normal','diamond',(255,236,225)),
+    'modern': ('Sans','Sans-Bold','right',760,72,142,'upper','dot',(234,249,255)),
+    'starlight': ('SansCondensed-Oblique','Serif-BoldItalic','center',100,78,150,'normal','deco',(255,228,161)),
+}
+def design_font(name,size):
+    return ImageFont.truetype(str(FONT/('DejaVu'+name+'.ttf')),size)
+def distinct_title_parts(entry):
+    family,number,align,top,size,year_size,casing,ornament,accent=DESIGNS[entry['design_profile']]
+    x={'left':64,'right':656,'center':360}[align]
+    anchor={'left':'lt','right':'rt','center':'mt'}[align]
+    width=580 if align=='center' else 430
+    parts=[]; y=0
+    lines=list(entry['headline'])
+    # A different visual hierarchy for poster and Art Deco year cards.
+    if entry['design_profile'] in ('poster','deco','cinema') and lines[-1].isdigit():
+        lines=[lines[-1],' '.join(lines[:-1])]
+    for j,line in enumerate(lines):
+        digit=line.isdigit()
+        line=line.upper() if casing=='upper' and not digit else line
+        n=year_size if digit else size
+        if not digit and j>0 and lines[0].isdigit():n=int(size*.75)
+        name=number if digit else family
+        while design_font(name,n).getlength(line)>width and n>22:n-=1
+        f=design_font(name,n)
+        box=f.getbbox(line,anchor=anchor)
+        h=box[3]-box[1]+30
+        im=Image.new('RGBA',(EW,h));d=ImageDraw.Draw(im)
+        d.text((x,17),line,font=f,anchor=anchor,fill=(22,12,17,225),stroke_width=2)
+        d.text((x,13),line,font=f,anchor=anchor,fill=(*accent,255),stroke_width=1,stroke_fill=(70,42,34,220))
+        mask=Image.new('L',im.size);ImageDraw.Draw(mask).text((x,13),line,font=f,anchor=anchor,fill=255)
+        glow=Image.new('RGBA',im.size,(*style_for(entry)[1],0))
+        glow.putalpha(mask.filter(ImageFilter.GaussianBlur(7)).point(lambda v:int(v*.76)))
+        parts.append((im,mask,glow,y,.35+j*.75,True))
+        y+=h-8
+    y+=12
+    if ornament!='none':
+        im=Image.new('RGBA',(EW,28));d=ImageDraw.Draw(im)
+        a,b=(x,x+148) if align=='left' else (x-148,x) if align=='right' else (x-100,x+100)
+        mid=(a+b)//2; c=(*accent,240)
+        if ornament=='dot':
+            for xx in range(mid-28,mid+29,14):d.ellipse((xx-2,11,xx+2,15),fill=c)
+        elif ornament=='deco':
+            for off in (0,6,12):d.line((a+off*3,5+off,b-off*3,5+off),fill=c,width=1)
+        elif ornament=='double':
+            for yy in (9,16):d.line((a,yy,b,yy),fill=c,width=1)
+        elif ornament=='diamond':
+            d.line((a,14,mid-12,14),fill=c,width=1);d.line((mid+12,14,b,14),fill=c,width=1)
+            d.polygon([(mid,7),(mid+7,14),(mid,21),(mid-7,14)],fill=c)
+        else:d.line((a,14,b,14),fill=c,width=2)
+        parts.append((im,None,None,y,2.6,False));y+=36
+    message_font=design_font('Sans' if family.startswith('Sans') else 'Serif',27 if align=='center' else 26)
+    for j,line in enumerate(wrap(entry['message'],message_font,width)):
+        im=Image.new('RGBA',(EW,39));d=ImageDraw.Draw(im)
+        d.text((x,4),line,font=message_font,anchor=anchor,fill=(255,247,234,255),stroke_width=1,stroke_fill=(35,18,23,235))
+        parts.append((im,None,None,y,3.0+j*.28,False));y+=34
+    # Keep tall titles on-canvas even when the message wraps to several lines.
+    offset=min(top,EH-58-y)
+    return [(im,mask,glow,py+offset,start,is_title) for im,mask,glow,py,start,is_title in parts]
+def text_bounds(parts):
+    bounds=[]
+    for im,_,_,y,_,_ in parts:
+        a=im.getbbox()
+        if a:bounds.append((a[0],a[1]+y,a[2],a[3]+y))
+    return (min(a[0] for a in bounds),min(a[1] for a in bounds),max(a[2] for a in bounds),max(a[3] for a in bounds))
 def title_parts(entry):
+    if entry.get('design_profile') in DESIGNS:return distinct_title_parts(entry)
     result=[]
     rich=entry.get('visual_style')=='rich-new-year'
     x={'left':300,'right':420}.get(entry.get('text_layout'),360) if rich else 360
@@ -114,9 +191,12 @@ def sparkle(d,x,y,r,a):
     if a<5:return
     d.polygon([(x,y-r*1.9),(x+r*.18,y-r*.18),(x+r,y),(x+r*.18,y+r*.18),(x,y+r*1.9),(x-r*.18,y+r*.18),(x-r,y),(x-r*.18,y-r*.18)],fill=(255,229,167,a))
     d.ellipse((x-1.2,y-1.2,x+1.2,y+1.2),fill=(255,255,236,a))
-def motion_frame(t,parts,particles,sprites,anchors,style,hero_points=None):
+def motion_frame(t,parts,particles,sprites,anchors,style,hero_points=None,text_box=None):
     color,light,entrance,shine_mode,trail=style
     layer=Image.new('RGBA',(EW,EH))
+    def protected(x,y):
+        a,b,c,d=text_box or (126,118,594,495)
+        return a-18<x<c+18 and b-18<y<d+18
     # Local illumination over the existing candles; no hard-edged flashing.
     for x,y,p in anchors:
         glow=sprites[48]; amplitude=.36+.16*math.sin(t*5+p)+.08*math.sin(t*11+p)
@@ -130,7 +210,7 @@ def motion_frame(t,parts,particles,sprites,anchors,style,hero_points=None):
         elif trail=='confetti':yy=(y+v*t*1.5)%EH;xx=x+42*math.sin(t*1.4+p)
         elif trail=='comets':yy=(y+v*t*.6)%EH;xx=(x+v*t*.8)%EW
         else:yy=(y-v*t)%EH;xx=x+14*math.sin(t*.8+p)
-        if 126<xx<594 and 118<yy<495:continue
+        if protected(xx,yy):continue
         twinkle=(.5+.5*math.sin(t*2.5+p))**3
         alpha=int(40+190*twinkle)
         if twinkle>.40:
@@ -165,7 +245,7 @@ def motion_frame(t,parts,particles,sprites,anchors,style,hero_points=None):
             else:
                 x=(35+650*q if side>0 else 685-650*q);y=770+side*280+70*math.sin(q*math.tau)
             x+=math.sin(k*2.39)*18;y+=math.cos(k*1.71)*12
-            if 126<x<594 and 118<y<495:continue
+            if protected(x,y):continue
             a=int(220*math.sin(q*math.pi)**.5*(1-k/64))
             if k%7==0:sparkle(d,x,y,3.9,a)
             else:d.ellipse((x-1.4,y-1.4,x+1.4,y+1.4),fill=(*color,a))
@@ -173,6 +253,7 @@ def motion_frame(t,parts,particles,sprites,anchors,style,hero_points=None):
     hero=[(80,102),(630,162),(151,249),(559,292),(107,465),(620,515),
           (171,616),(558,739),(90,925),(630,1018),(278,1118),(490,1160)]
     for k,(x,y) in enumerate(hero_points if hero_points is not None else hero):
+        if text_box and protected(x,y):continue
         cycle=(t-.24*k)%3.7
         strength=math.sin(math.pi*cycle/.94)**2 if cycle<.94 else 0
         if strength<.025:continue
@@ -229,6 +310,7 @@ def motion_frame(t,parts,particles,sprites,anchors,style,hero_points=None):
     return layer
 def render_motion(bg,entry,tmp):
     parts=title_parts(entry)
+    text_box=text_bounds(parts) if entry.get('design_profile') else None
     rng=random.Random(entry['id'])
     particles=[]
     rich=entry.get('visual_style')=='rich-new-year'
@@ -252,7 +334,7 @@ def render_motion(bg,entry,tmp):
     with subprocess.Popen(cmd,stdin=subprocess.PIPE) as proc:
         try:
             for i in range(FPS*SECONDS):
-                fx=motion_frame(i/FPS,parts,particles,sprites,anchors,style,hero)
+                fx=motion_frame(i/FPS,parts,particles,sprites,anchors,style,hero,text_box)
                 proc.stdin.write(fx.tobytes())
         finally:proc.stdin.close()
         if proc.wait():raise RuntimeError('Cinematic export failed')
@@ -271,11 +353,15 @@ def export(entry,source,out):
     try:
         with Image.open(source) as im:
             bg=ImageOps.fit(im.convert('RGB'),(W,H),Image.Resampling.LANCZOS)
-        if entry.get('visual_style')=='rich-new-year':
+        if entry.get('design_profile') or entry.get('visual_style')=='rich-new-year':
             # Soft localized optical shading improves readability without a blank band.
             x={'left':.417,'right':.583}.get(entry.get('text_layout'),.5)
+            y=.20; rx=.37; ry=.21
+            if entry.get('design_profile'):
+                a,b,c,d=text_bounds(title_parts(entry));x=(a+c)/(2*EW);y=(b+d)/(2*EH)
+                rx=max(.24,(c-a)/EW*.72);ry=max(.17,(d-b)/EH*.85)
             shade=Image.new('L',(180,320))
-            shade.putdata([int(175*math.exp(-(((a/180-x)/.37)**2+((b/320-.20)/.21)**2)*1.6))
+            shade.putdata([int(175*math.exp(-(((a/180-x)/rx)**2+((b/320-y)/ry)**2)*1.6))
                 for b in range(320) for a in range(180)])
             dark=Image.new('RGBA',(W,H),(16,10,18,0))
             dark.putalpha(shade.resize((W,H),Image.Resampling.BICUBIC))
@@ -323,3 +409,4 @@ def main():
             if done>=a.count:return
     print(f'Created {done}; no further unused artwork. Replenish the queue.',flush=True)
 if __name__=='__main__':main()
+
