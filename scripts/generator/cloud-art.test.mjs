@@ -46,3 +46,16 @@ test('New Year seasonal designs use distinct rich scenes, palettes, and typograp
  assert.equal(recipe('2027-01-01',1).category,'New Year');
  assert.equal(recipe('2026-12-21',1).category,'Christmas');
 });
+
+test('editorial directions rotate across seasons without a fixed typography position',()=>{
+ const entries=[];
+ for(let day=24;day<=31;day++)for(let slot=1;slot<=2;slot++)entries.push(recipe('2026-12-'+day,slot));
+ assert.equal(new Set(entries.map(p=>p.design_profile)).size,12);
+ assert.ok(entries.some(p=>p.prompt.includes('lower left')));
+ assert.ok(entries.some(p=>p.prompt.includes('middle right')));
+ assert.ok(entries.some(p=>p.prompt.includes('upper right')));
+ assert.notEqual(recipe('2026-12-24',1).design_profile,recipe('2026-12-24',2).design_profile);
+ const later=recipe('2027-03-05',2);
+ assert.ok(later.design_profile);
+ assert.ok(later.prompt.includes('naturally darker'));
+});
