@@ -3,7 +3,7 @@ const BUCKET = "private-products";
 const SIGN_SECONDS = 900;
 export async function fetchPublishedCards() {
  const { data, error } = await supabase.from("gw_public_cards")
-   .select("product_id,slug,title,description,category,audience,format,cover_path,preview_path,preview_type,file_path,file_name")
+   .select("product_id,slug,title,description,category,audience,format,cover_path,preview_path,preview_type,file_path,file_name,published_at")
    .order("published_at", { ascending: false }).limit(100);
  if (error) throw error;
  if (!data?.length) return [];
@@ -16,7 +16,7 @@ export async function fetchPublishedCards() {
   category:row.category, audience:row.audience, format:row.format, type:"free",
   img:urls.get(row.cover_path), preview:urls.get(row.preview_path),
   previewMime:row.preview_type, filePath:row.file_path, fileName:row.file_name,
-  dynamic:true, ready:true
+  publishedAt:row.published_at, dynamic:true, ready:true
  }));
 }
 export async function freshPublishedDownload(card) {
