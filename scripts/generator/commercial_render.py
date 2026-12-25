@@ -191,7 +191,136 @@ def sparkle(d,x,y,r,a):
     if a<5:return
     d.polygon([(x,y-r*1.9),(x+r*.18,y-r*.18),(x+r,y),(x+r*.18,y+r*.18),(x,y+r*1.9),(x-r*.18,y+r*.18),(x-r,y),(x-r*.18,y-r*.18)],fill=(255,229,167,a))
     d.ellipse((x-1.2,y-1.2,x+1.2,y+1.2),fill=(255,255,236,a))
-def motion_frame(t,parts,particles,sprites,anchors,style,hero_points=None,text_box=None):
+def cinematic_parts(parts):
+    """Establish the scene first, reveal the greeting at the climax."""
+    new=[];title_index=0;message_index=0
+    for im,mask,glow,y,start,is_title in parts:
+        if is_title:
+            start=3.35+title_index*.46;title_index+=1
+        else:
+            start=5.05+message_index*.25;message_index+=1
+        new.append((im,mask,glow,y,start,is_title))
+    return new
+
+def cinematic_frame(t,mode,box,style,sprites):
+    """Transparent 2D motion choreography over the original still artwork."""
+    layer=Image.new('RGBA',(EW,EH));d=ImageDraw.Draw(layer)
+    color,light,*_=style
+    a,b,c,e=box or (126,118,594,495)
+    cx=(a+c)/2;cy=(b+e)/2
+    def safe(x,y):
+        return t<3.35 or not (a-24<x<c+24 and b-24<y<e+24)
+    def star(x,y,r,alpha):
+        if alpha>0 and safe(x,y):sparkle(d,x,y,r,int(min(255,alpha)))
+    def dot(x,y,r,alpha,col=color):
+        if alpha>0 and safe(x,y):d.ellipse((x-r,y-r,x+r,y+r),fill=(*col,int(min(255,alpha))))
+    if mode=='countdown' and .35<=t<3.35:
+        phase=t-.35;number=3-int(phase)
+        q=phase%1
+        strength=min(1,q*8,(1-q)*5)
+        size=int(175+18*ease(q))
+        f=design_font('Sans-ExtraLight',size)
+        # A localized soft dark backing prevents the digit losing contrast.
+        g=opacity(sprites[48].resize((330,330),Image.Resampling.BICUBIC),.34*strength)
+        layer.alpha_composite(g,(int(cx-165),int(cy-165)))
+        d.text((cx,cy),str(number),font=f,anchor='mm',fill=(255,244,214,int(255*strength)),stroke_width=2,stroke_fill=(59,28,14,int(225*strength)))
+        r=115+25*q
+        d.arc((cx-r,cy-r,cx+r,cy+r),-90,-90+360*q,fill=(*color,int(210*strength)),width=3)
+    if mode in ('countdown','firework'):
+        # Ascending rockets followed by radial showers with gravity and fading trails.
+        launch=3.27 if mode=='countdown' else 1.65
+        for j,(x,y,dt) in enumerate([(155,280,0),(560,430,.48),(365,165,.95),(540,190,2.75)]):
+            age=t-launch-dt
+            if -.65<age<0:
+                q=(age+.65)/.65
+                for k in range(12):
+                    yy=EH*.72+(y-EH*.72)*max(0,q-k*.022)
+                    star(x,yy,2.5,200*(1-k/12))
+            if not 0<=age<2.35:continue
+            fade=(1-age/2.35)**1.5
+            for k in range(48):
+                theta=k*math.tau/48+j*.19
+                speed=78+43*math.sin(k*4.17+j)**2
+                for tail in range(5):
+                    q=max(0,age-tail*.045)
+                    radius=speed*(1-math.exp(-q*1.6))*1.8
+                    xx=x+math.cos(theta)*radius
+                    yy=y+math.sin(theta)*radius+48*q*q
+                    dot(xx,yy,2.5-tail*.28,225*fade*(1-tail/5),light if k%3==0 else color)
+                    if tail==0 and k%8==0:star(xx,yy,4,245*fade)
+    elif mode=='heart':
+        q=ease((t-.4)/2.85);fade=1-ease((t-3.1)/1.2)
+        points=[]
+        for k in range(81):
+            angle=k*math.tau/80
+            x=cx+10*16*math.sin(angle)**3
+            y=cy-10*(13*math.cos(angle)-5*math.cos(2*angle)-2*math.cos(3*angle)-math.cos(4*angle))
+            points.append((x,y))
+        visible=points[:int(q*80)+1]
+        if len(visible)>1 and fade>0:
+            d.line(visible,fill=(*light,int(185*fade)),width=3)
+            for x,y in visible[::5]:star(x,y,4,240*fade)
+            star(*visible[-1],10,255*fade)
+    elif mode=='gift':
+        # A growing light from the present, then three curling trails and a burst.
+        q=ease((t-.65)/2.2);fade=1-ease((t-3.1)/1.35)
+        if q>0 and fade>0:
+            scale=int(100+450*q)
+            g=opacity(sprites[48].resize((scale,scale),Image.Resampling.BICUBIC),.8*q*fade)
+            layer.alpha_composite(g,(360-scale//2,910-scale//2))
+            for strand in range(3):
+                for k in range(52):
+                    p=k/51
+                    if p>q:continue
+                    x=360+math.sin(p*math.tau+strand*math.tau/3)*(25+210*p)
+                    y=910-620*p
+                    star(x,y,2+4*p,225*fade*(.4+.6*p))
+        age=t-3.05
+        if 0<age<1.65:
+            for k in range(44):
+                theta=k*2.399;radius=50+220*ease(age/1.65)
+                star(cx+radius*math.cos(theta),cy+radius*math.sin(theta),3,255*(1-age/1.65))
+    elif mode=='snow':
+        # Slow snowfall, then a magical curved sweep across the winter scene.
+        for k in range(92):
+            x=(k*127.41+25*math.sin(t*.9+k))%EW
+            y=(k*197.3+(38+k%5*9)*t)%EH
+            dot(x,y,1.2+(k%4)*.7,140+65*math.sin(k+t)**2,(234,247,255))
+        q=ease((t-.5)/2.8);fade=1-ease((t-3.2)/1.4)
+        for k in range(64):
+            p=k/63
+            if p>q:continue
+            angle=p*math.tau
+            star(cx+210*math.cos(angle),cy+170*math.sin(angle),3,220*fade)
+    elif mode=='dawn':
+        q=ease((t-.25)/3.1);fade=1-ease((t-3.3)/1.4)
+        pos=(int(cx),int(cy))
+        if q>0 and fade>0:
+            r=int(90+420*q)
+            g=opacity(sprites[48].resize((r,r),Image.Resampling.BICUBIC),q*.85*fade)
+            layer.alpha_composite(g,(pos[0]-r//2,pos[1]-r//2))
+            for j in range(17):
+                angle=j*math.tau/17
+                for k in range(9):
+                    dist=(45+k*19)*q
+                    star(cx+dist*math.cos(angle),cy+dist*math.sin(angle),2,160*fade*(1-k/10))
+    elif mode=='petals':
+        # Distinct curved, rotating petals, not another gold particle plume.
+        for k in range(38):
+            age=t-(.15+k*.055)
+            if not 0<age<4.2:continue
+            x=(k*109.7+48*math.sin(age*1.4+k))%EW
+            y=-50+age*(225+k%5*16)
+            if not safe(x,y):continue
+            theta=age*1.1+k
+            alpha=int(195*min(1,age*3,(4.2-age)*2))
+            r=5+k%5
+            pts=[(x+math.cos(v+theta)*r*(1+.38*math.sin(v)),y+math.sin(v+theta)*r*1.6) for v in [j*math.tau/12 for j in range(12)]]
+            d.polygon(pts,fill=(255,173+k%4*14,202,alpha))
+            d.line((x,y,x+math.cos(theta)*r,y+math.sin(theta)*r),fill=(255,230,222,alpha),width=1)
+    return layer
+
+def motion_frame(t,parts,particles,sprites,anchors,style,hero_points=None,text_box=None,story=None):
     color,light,entrance,shine_mode,trail=style
     layer=Image.new('RGBA',(EW,EH))
     def protected(x,y):
@@ -264,6 +393,7 @@ def motion_frame(t,parts,particles,sprites,anchors,style,hero_points=None,text_b
         d.line((x-r,y-r,x+r,y+r),fill=(255,210,135,int(150*strength)),width=1)
         d.line((x-r,y+r,x+r,y-r),fill=(255,210,135,int(150*strength)),width=1)
     layer=Image.alpha_composite(layer,stars)
+    if story:layer.alpha_composite(cinematic_frame(t,story,text_box,style,sprites))
     # Separate title and message lines rise, fade in, and hold for reading.
     for im,mask,glow,y,start,is_title in parts:
         reveal=ease((t-start)/.85)
@@ -310,7 +440,9 @@ def motion_frame(t,parts,particles,sprites,anchors,style,hero_points=None,text_b
     return layer
 def render_motion(bg,entry,tmp):
     parts=title_parts(entry)
-    text_box=text_bounds(parts) if entry.get('design_profile') else None
+    story=entry.get('cinematic')
+    text_box=text_bounds(parts) if entry.get('design_profile') or story else None
+    if story:parts=cinematic_parts(parts)
     rng=random.Random(entry['id'])
     particles=[]
     rich=entry.get('visual_style')=='rich-new-year'
@@ -327,14 +459,15 @@ def render_motion(bg,entry,tmp):
     hero=([(rng.randrange(55,180),rng.randrange(70,1160)) for _ in range(5)]
         +[(rng.randrange(540,665),rng.randrange(70,1160)) for _ in range(5)]
         +[(rng.randrange(150,570),rng.randrange(600,1200)) for _ in range(4)]) if rich else None
+    camera=("[1:v]zoompan=z='1+0.065*min(on/287,1)':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1080x1920:fps=24[bg];[bg]" if story else "[1:v]")
     cmd=['ffmpeg','-v','error','-y','-threads','2','-f','rawvideo','-pixel_format','rgba','-video_size',f'{EW}x{EH}','-framerate',str(FPS),'-i','-',
         '-loop','1','-framerate',str(FPS),'-i',str(tmp/'background.png'),'-filter_complex_threads','1',
-        '-filter_complex',f'[0:v]scale={W}:{H}:flags=bicubic[fx];[1:v][fx]overlay=0:0:format=auto,format=yuv420p',
+        '-filter_complex',f'[0:v]scale={W}:{H}:flags=bicubic[fx];{camera}[fx]overlay=0:0:format=auto,format=yuv420p',
         '-t',str(SECONDS),'-an','-c:v','libx264','-preset','fast','-crf','19','-threads','2','-movflags','+faststart',str(tmp/'card.mp4')]
     with subprocess.Popen(cmd,stdin=subprocess.PIPE) as proc:
         try:
             for i in range(FPS*SECONDS):
-                fx=motion_frame(i/FPS,parts,particles,sprites,anchors,style,hero,text_box)
+                fx=motion_frame(i/FPS,parts,particles,sprites,anchors,style,hero,text_box,story)
                 proc.stdin.write(fx.tobytes())
         finally:proc.stdin.close()
         if proc.wait():raise RuntimeError('Cinematic export failed')
@@ -390,7 +523,7 @@ def export(entry,source,out):
             if im.size!=(540,960) or im.n_frames<2:raise ValueError('Invalid GIF')
         for fn in ('background.png','mark.png'):(tmp/fn).unlink()
         files=['card.mp4','card.gif','card.png','cover.png','preview.mp4','buyer.zip','Read me.txt']
-        description=entry['message']+' A luxury animated digital greeting. Includes watermark-free MP4, GIF and PNG in a ZIP file. No physical item. Personal use only.'
+        description=entry['message']+(' A 12-second cinematic animated greeting with a staged reveal.' if entry.get('cinematic') else ' A luxury animated digital greeting.')+' Includes watermark-free MP4, GIF and PNG in a ZIP file. No physical item. Personal use only.'
         meta={'renderer_version':MOTION_VERSION,'status':'draft','title':entry['title'],'category':entry['category'],**({'price_usd':1.49} if ident.startswith('cloud-') else {'price_eur':1.5}),'description':description,'keywords':entry['keywords'],'creative_spec':entry,'source_sha256':sha(source),'sha256':{fn:sha(tmp/fn) for fn in files}}
         (tmp/'listing.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf8')
         tmp.rename(dest);print('Created:',dest,flush=True);return True
@@ -409,4 +542,5 @@ def main():
             if done>=a.count:return
     print(f'Created {done}; no further unused artwork. Replenish the queue.',flush=True)
 if __name__=='__main__':main()
+
 
