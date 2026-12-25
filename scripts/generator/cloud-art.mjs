@@ -73,6 +73,29 @@ function artDirection(n,slot){
   const [design_profile,text_layout,position,composition]=DESIGN_PROFILES[((n*2+slot)%DESIGN_PROFILES.length+DESIGN_PROFILES.length)%DESIGN_PROFILES.length];
   return {design_profile,text_layout,position,composition};
 }
+// One standard greeting and one visual mini-story, within the same daily image quota.
+export function cinematicDirection(entry,day,slot,n){
+  if(slot!==2||day<'2026-12-25')return entry;
+  const options={
+    'New Year':[['countdown','Midnight Countdown','a dramatic night-time celebration with a clearly visible dark sky or sparkling atmospheric upper background'],['firework','Festival of Light','a magical nighttime vista with open space for animated fireworks and sparkling reflections']],
+    'Birthday':[['gift','Magic Gift','an elegant wrapped present with a ribbon prominently placed near the lower centre, cake and festive details around it']],
+    'Love':[['heart','Written in the Stars','a romantic scene with roses framing a softly lit open central area']],
+    'Anniversary':[['heart','Written in the Stars','a romantic candlelit scene with a softly lit open central area']],
+    'Valentine':[['heart','Written in the Stars','a romantic scene with roses framing a softly lit open central area']],
+    'Christmas':[['snow','Winter Magic','a glowing Christmas tree and cozy winter evening with visible atmosphere for drifting snow']],
+    'Good Morning':[['dawn','First Light','a warm sunrise in the distance with illuminated objects in the foreground']],
+    'Thank You':[['petals','Bloom of Gratitude','a lavish floral arrangement with space around the flowers for drifting petals']],
+    'Get Well Soon':[['petals','Gentle Wishes','a lavish floral arrangement with space around the flowers for drifting petals']],
+    'Friendship':[['gift','Little Surprise','a beautifully wrapped gift near the lower centre with floral details and warm surroundings']],
+    'Congratulations':[['firework','Celebrate in Light','an elegant festive scene with an open atmospheric space for golden confetti and sparks']],
+    'Easter':[['petals','Spring Awakening','a lavish spring floral arrangement with space for drifting petals']]
+  };
+  const choices=options[entry.category]||options['Thank You'];
+  const [mode,concept,scene]=choices[((n%choices.length)+choices.length)%choices.length];
+  return {...entry,cinematic:mode,title:entry.title+' – '+concept,
+    keywords:[...entry.keywords,'cinematic card'],
+    prompt:entry.prompt+' Cinematic mini-story visual direction: '+scene+'. Keep the previous typography placement and do not render any text.'};
+}
 function newYearRecipe(day,slot,year,month,n){
   const [concept,palette,scene,layout]=NEW_YEAR_SCENES[((n*2+slot)%NEW_YEAR_SCENES.length+NEW_YEAR_SCENES.length)%NEW_YEAR_SCENES.length];
   const target=month===12?year+1:year;
@@ -87,9 +110,14 @@ const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 export function recipe(day,slot){
   const [year,month,date]=day.split('-').map(Number),n=Math.floor(Date.UTC(year,month-1,date)/86400000);
   // Prioritize the upcoming New Year from Dec 22 through Jan 1 without changing historical manifests.
-  if((month===12&&date>=22)||(month===1&&date===1)||(slot===1&&month===1&&date<=5))return newYearRecipe(day,slot,year,month,n);
+  if((month===12&&date>=22)||(month===1&&date===1)||(slot===1&&month===1&&date<=5))return cinematicDirection(newYearRecipe(day,slot,year,month,n),day,slot,n);
   // Reserve one slot during the relevant seasonal window, otherwise rotate occasions.
   let theme=(n*2+slot)%8;
+  if(slot===2&&day>='2026-12-25'){
+    theme=(n+slot)%8;
+    if(theme===(n*2+1)%8)theme=(theme+1)%8;
+    if(month===2&&date<=14&&date%2===0)theme=10;
+  }
   if(slot===1){
     if(month===12&&date<=25)theme=8;
     else if(month===12&&date>=26||month===1&&date<=5)theme=9;
@@ -101,7 +129,7 @@ export function recipe(day,slot){
   const seed=parseInt(digest(day+'|'+slot).slice(0,7),16);
   const art=artDirection(n,slot);
   const prompt=day>='2026-12-24'?`Vertical 9:16 premium greeting card BACKGROUND, richly textured luxury editorial photography, ${scene}, color palette ${color}. Art direction: ${art.composition}. Integrate a naturally darker low-contrast ${art.position} pocket for readable typography without obscuring the main subject. Layered foreground and background, realistic lighting and abundant decor, no empty black band, no flat gradient. No text, no letters, no numerals, no logo, no watermark, no people.`:`Vertical 9:16 premium greeting card BACKGROUND, luxury editorial photography, ${scene}, color palette ${color}, photorealistic tactile details, cinematic depth of field. Composition is essential: objects and flowers occupy LOWER 60 percent only, upper 40 percent plain uncluttered dark softly lit negative space for later typography, main subject near bottom, subtle decorative glimmers along edges. Beautiful dramatic professional lighting, high detail, no text, no typography, no letters, no logo, no watermark, no people.`;
-  return {id:`cloud-${day}-${slot}-${slug(category)}`,title:`${category} – ${color.replace(/\b\w/g,c=>c.toUpperCase())}`,headline,message,category,keywords:[category.toLowerCase(),'animated greeting card','luxury digital card','MP4','GIF'],price_usd:1.49,motion_style:(n*2+slot)%6,...(day>='2026-12-24'?{design_profile:art.design_profile,text_layout:art.text_layout}:{}),prompt,seed};
+  return cinematicDirection({id:`cloud-${day}-${slot}-${slug(category)}`,title:`${category} – ${color.replace(/\b\w/g,c=>c.toUpperCase())}`,headline,message,category,keywords:[category.toLowerCase(),'animated greeting card','luxury digital card','MP4','GIF'],price_usd:1.49,motion_style:(n*2+slot)%6,...(day>='2026-12-24'?{design_profile:art.design_profile,text_layout:art.text_layout}:{}),prompt,seed},day,slot,n);
 }
 export async function imageRequest(account,token,entry,fetcher=fetch){
   if(!/^[a-f0-9]{32}$/i.test(account))throw new Error('Invalid Cloudflare Account ID');
@@ -149,4 +177,5 @@ async function cli(){
   await generateDay(root,day,Number(count),JSON.parse(input));
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)cli().catch(e=>{console.error(e.message);process.exitCode=1;});
+
 
