@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Install','Daily','Sync')][string]$Mode='Install',
+    [ValidateSet('Install','Daily','Sync','CatalogUpgrade')][string]$Mode='Install',
     [string]$OutputDir="$env:USERPROFILE\GoldenWishes_Generated",
     [string]$Board='Golden Wishes'
 )
@@ -156,6 +156,28 @@ try {
         }
         Set-Content -LiteralPath (Get-DailyReceipt $day) -Value $OutputDir -Encoding UTF8
         Write-Host "Daily completed: $day. Review your new private drafts on Gumroad. No product or Pin was published."
+    } elseif($Mode -eq 'CatalogUpgrade'){
+        # Explicit one-time maintenance. Do not add or publish any additional products.
+        $json=node (Join-Path $PSScriptRoot 'plan-approved-sync.mjs') $Exe $OutputDir
+        if($LASTEXITCODE -ne 0){throw 'Cannot verify existing website catalog; no changes.'}
+        $plan=($json -join "`n")|ConvertFrom-Json
+        $pending=Join-Path $State 'pending-deploy.json'
+        if(Test-Path -LiteralPath $pending){
+            $p=Get-Content -LiteralPath $pending -Raw|ConvertFrom-Json
+            if(@($p.ids | Where-Object {$_ -notin $plan.current}).Count){throw 'Previous website deployment still pending; retry after it is visible.'}
+        }
+        node (Join-Path $PSScriptRoot 'gumroad-drafts.mjs') $Exe $OutputDir 'dseller' '--reprice-plan'
+        if($LASTEXITCODE -ne 0){throw 'Price plan not verified; nothing changed.'}
+        $confirm=Read-Host 'Type PRICE149 to change only the listed generated single-card products to USD 1.49 and refresh the website'
+        if($confirm -cne 'PRICE149'){throw 'Cancelled without changes.'}
+        node (Join-Path $PSScriptRoot 'gumroad-drafts.mjs') $Exe $OutputDir 'dseller' '--apply-prices'
+        if($LASTEXITCODE -ne 0){throw 'Some prices could not be verified; inspect results and rerun maintenance before refreshing the site.'}
+        $all=[string[]]@($plan.current)
+        & (Join-Path $PSScriptRoot 'publish-premium-site.ps1') -ApprovedSlugs $all -OutputDir $OutputDir
+        if($LASTEXITCODE -ne 0){throw 'Website refresh failed; rerun maintenance.'}
+        Write-Host 'Catalog refreshed: newest first, categories, verified prices. No new product or Pin published.'
+        & (Join-Path $PSScriptRoot 'connect-studio.ps1') -OutputDir $OutputDir
+        if($LASTEXITCODE -ne 0){throw 'Website updated; Studio draft synchronization failed. Inspect before rerunning.'}
     } else {
         $json=node (Join-Path $PSScriptRoot 'plan-approved-sync.mjs') $Exe $OutputDir
         if($LASTEXITCODE -ne 0){throw 'Read-only catalog check failed; nothing deployed.'}
