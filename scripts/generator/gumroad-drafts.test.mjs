@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { checkPlan,createDraft,draftArgs,gumroadTags,repairThumbnail } from './gumroad-drafts.mjs';
+import { checkPlan,createDraft,draftArgs,gumroadTags,repairThumbnail,repriceExisting } from './gumroad-drafts.mjs';
 const pkg={signature:'example',slug:'gw-generated-example',m:{title:'Example',description:'Example description',keywords:['greeting']}};
 const prepare=async()=>({path:'/temp/thumbnail.png',cleanup:async()=>{}});
-const plan={dry_run:true,uploads:[{kind:'thumbnail'}],request:{method:'POST',path:'/products',body:{draft:true,price:150,price_currency_type:'eur',custom_permalink:pkg.slug}}};
-test('only draft create, EUR 1.50, local ZIP and preview; reject unsafe dry run',()=>{
+const plan={dry_run:true,uploads:[{kind:'thumbnail'}],request:{method:'POST',path:'/products',body:{draft:true,price:149,price_currency_type:'usd',custom_permalink:pkg.slug}}};
+test('only draft create, USD 1.49, local ZIP and preview; reject unsafe dry run',()=>{
  const args=draftArgs('/local',pkg);
  assert.ok(args.includes('--draft'));assert.ok(args.includes('--file'));assert.ok(args.includes('--preview-video'));assert.ok(args.includes('--thumbnail'));assert.ok(!args.includes('publish'));
  checkPlan(plan,pkg.slug);
@@ -18,7 +18,7 @@ test('read-only plan; successful create once; repeated runs never create duplica
  const dir=await mkdtemp(join(tmpdir(),'gw-gumroad-'));
  try {
   let creates=0;
-  const call=args=>{if(args.includes('--dry-run'))return plan;if(args[1]==='create'){creates++;return {product:{id:'id',published:false}};}if(args[1]==='view')return {product:{published:false,price:150,currency:'eur'}};throw Error('unexpected');};
+  const call=args=>{if(args.includes('--dry-run'))return plan;if(args[1]==='create'){creates++;return {product:{id:'id',published:false}};}if(args[1]==='view')return {product:{published:false,price:149,currency:'usd'}};throw Error('unexpected');};
   await createDraft(dir,pkg,call,false,'dseller',false,prepare);assert.equal(creates,0);
   await createDraft(dir,pkg,call,true,'dseller',false,prepare);await createDraft(dir,pkg,call,true,'dseller',false,prepare);assert.equal(creates,1);
   assert.equal(JSON.parse(await readFile(join(dir,'gumroad-draft.json'),'utf8')).status,'created');
@@ -55,7 +55,7 @@ test('explicit recovery with empty complete result can retry once',async()=>{
   const call=args=>{
    if(args[1]==='list')return {products:[]};
    if(args.includes('--dry-run'))return plan;
-   if(args[1]==='view')return {product:{published:false,price:150,currency:'eur'}};
+   if(args[1]==='view')return {product:{published:false,price:149,currency:'usd'}};
    creates++;if(creates===1)throw Error('lost response');
    return {product:{id:'id',published:false}};
   };
@@ -93,5 +93,22 @@ test('thumbnail repair plans and sets only the missing thumbnail on exact existi
   product.short_url='https://dseller.gumroad.com/l/something-else';
   await assert.rejects(repairThumbnail(dir,pkg,call,true,'dseller',prepare),/identity/);
   assert.equal(writes,1);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('reprice only exact existing generated product; plan is read-only; publication unchanged',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'gw-price-test-'));
+ try{
+  const {writeFile}=await import('node:fs/promises');
+  await writeFile(join(dir,'gumroad-draft.json'),JSON.stringify({signature:pkg.signature,slug:pkg.slug,account:'dseller',status:'created',id:'existing'}));
+  const p={id:'existing',name:pkg.m.title,published:true,price:150,currency:'eur',short_url:'https://dseller.gumroad.com/l/'+pkg.slug};let writes=0;
+  const call=args=>{if(args[1]==='view')return {product:{...p}};
+   assert.deepEqual(args.slice(0,3),['products','update','existing']);
+   if(args.includes('--dry-run'))return {dry_run:true,request:{method:'PUT',path:'/products/existing',body:{price:'149',price_currency_type:'usd'}}};
+   writes++;p.price=149;p.currency='usd';return {product:{...p}};
+  };
+  assert.equal(await repriceExisting(dir,pkg,call,false,'dseller'),'planned');assert.equal(writes,0);
+  assert.equal(await repriceExisting(dir,pkg,call,true,'dseller'),'updated');
+  assert.equal(await repriceExisting(dir,pkg,call,true,'dseller'),'skipped');assert.equal(writes,1);assert.equal(p.published,true);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
