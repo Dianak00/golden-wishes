@@ -59,3 +59,23 @@ test('editorial directions rotate across seasons without a fixed typography posi
  assert.ok(later.design_profile);
  assert.ok(later.prompt.includes('naturally darker'));
 });
+
+
+test('cinematic slot rotates narrative modes, keeps cost and ids, and preserves historical recipes',()=>{
+ const entries=[];
+ for(let i=25;i<=31;i++){
+  const day='2026-12-'+i;
+  const standard=recipe(day,1), story=recipe(day,2);
+  assert.equal(standard.cinematic,undefined);
+  assert.ok(['countdown','firework'].includes(story.cinematic));
+  assert.equal(story.id,'cloud-'+day+'-2-new-year');
+  assert.equal(story.price_usd,1.49);
+  assert.match(story.prompt,/Cinematic mini-story/);
+  entries.push(story.cinematic);
+ }
+ assert.equal(new Set(entries).size,2);
+ assert.equal(recipe('2026-12-24',2).cinematic,undefined);
+ const modes=new Set();
+ for(let i=1;i<=28;i++)modes.add(recipe('2027-03-'+String(i).padStart(2,'0'),2).cinematic);
+ assert.ok(modes.size>=5);
+});
