@@ -8,13 +8,14 @@ const slugPattern=/^gw-generated-cloud-\d{4}-\d{2}-\d{2}-[12]-[a-z0-9-]+-motion-
 export function verifiedCard(pkg,j,p){
   must(j.signature===pkg.signature&&j.slug===pkg.slug&&j.account==='dseller'&&j.status==='created'&&typeof j.id==='string'&&j.id,'Gumroad import journal mismatch');
   must(p?.id===j.id&&p.published===true&&p.name===pkg.m.title,'Listing is not confirmed published: '+pkg.slug);
-  must(Number(p.price)===150&&String(p.currency||p.price_currency_type).toLowerCase()==='eur','Listing price is not EUR 1.50: '+pkg.slug);
+  const currency=String(p.currency||p.price_currency_type).toUpperCase(), cents=Number(p.price);
+  must((currency==='EUR'&&cents===150)||(currency==='USD'&&cents===149),'Unexpected listing price: '+pkg.slug);
   const link=[p.short_url,p.url,p.product_url].find(s=>{
     if(typeof s!=='string')return false;
     try{const u=new URL(s);return u.protocol==='https:'&&u.hostname==='dseller.gumroad.com'&&!u.port&&!u.username&&!u.password&&!u.search&&!u.hash&&/^\/l\/[a-zA-Z0-9_-]+\/?$/.test(u.pathname);}catch{return false;}
   })||([p.custom_permalink,p.permalink].includes(pkg.slug)?'https://dseller.gumroad.com/l/'+pkg.slug:null);
   must(link,'Could not confirm public storefront link: '+pkg.slug);
-  return {id:pkg.slug,title:pkg.m.title,description:pkg.m.description,category:pkg.m.category,price:1.5,currency:'EUR',purchaseUrl:link};
+  return {id:pkg.slug,title:pkg.m.title,description:pkg.m.description,category:pkg.m.category,price:cents/100,currency,purchaseUrl:link};
 }
 export async function exportCatalog(folder,dest,slugs,call){
   must(slugs.length>0&&new Set(slugs).size===slugs.length&&slugs.every(s=>slugPattern.test(s)),'Explicit valid approved product IDs required');
@@ -36,7 +37,7 @@ export async function exportCatalog(folder,dest,slugs,call){
     for(const f of files)await writeFile(join(dest,card.id,f.name),f.bytes);
     console.log('Confirmed published:',card.title,card.purchaseUrl);
   }
-  await writeFile(join(dest,'catalog.json'),JSON.stringify(checked.map(c=>c.card),null,2));
+  await writeFile(join(dest,'catalog.json'),JSON.stringify(checked.map(c=>c.card).sort((a,b)=>b.id.localeCompare(a.id)),null,2));
 }
 function cli(exe,args){
   const env={...process.env};
