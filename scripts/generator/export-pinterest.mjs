@@ -25,7 +25,7 @@ export function makeCsv(cards,board,now){
   must(typeof board==='string'&&board.trim().length>0&&board.length<=100&&!/[\r\n]/.test(board),'Invalid board name');
   const header=['Title','Media URL','Pinterest board','Thumbnail','Description','Link','Publish date','Keywords'];
   const rows=cards.map((p,i)=>{
-    must(ID.test(p?.id)&&p.price===1.5&&p.currency==='EUR'&&isPurchase(p.purchaseUrl)&&typeof p.title==='string'&&p.title.trim()&&typeof p.description==='string'&&typeof p.category==='string','Invalid catalog card');
+    must(ID.test(p?.id)&&((p.price===1.5&&p.currency==='EUR')||(p.price===1.49&&p.currency==='USD'))&&isPurchase(p.purchaseUrl)&&typeof p.title==='string'&&p.title.trim()&&typeof p.description==='string'&&typeof p.category==='string','Invalid catalog card');
     const title=limit(p.title+' | Animated Greeting Card',100);
     const description=limit(p.description.replace(/\s+/g,' ')+' Digital download on Gumroad.',500);
     const keywords=[p.category+' wishes','animated greeting card','digital greeting card','luxury greeting','Golden Wishes'].join(', ');
