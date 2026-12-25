@@ -56,14 +56,18 @@ const rpc=(name)=>'/rest/v1/rpc/'+name;
 const assetsFor=(call,id)=>call(query('assets',{product_id:'eq.'+id,select:'id,asset_role,storage_path,file_type,file_size,file_name'}));
 export async function importPackage(dir,pkg,call){
   const j=await journal(dir,pkg),m=pkg.m;
-  const product={id:j.id,slug:j.slug,title:m.title,description:m.description,category:m.category,product_type:'Bundle',access_type:'premium',price:1.5,currency:'EUR',status:'draft',seo_title:m.title,seo_description:m.description,keywords:m.keywords};
+  const product={id:j.id,slug:j.slug,title:m.title,description:m.description,category:m.category,product_type:'Bundle',access_type:'premium',price:pkg.slug.startsWith('gw-generated-cloud-')?1.49:1.5,currency:pkg.slug.startsWith('gw-generated-cloud-')?'USD':'EUR',status:'draft',seo_title:m.title,seo_description:m.description,keywords:m.keywords};
   let existing=await call(query('products',{slug:'eq.'+j.slug,select:'*'}));
   if(existing.length){
     const p=existing[0];
     must(p.id===j.id,'Slug already belongs to a different draft; left untouched');
     if(p.status!=='draft'){console.log('Skipped non-draft:',j.slug);return;}
-    for(const k of ['slug','title','description','category','product_type','access_type','currency'])must(p[k]===product[k],'Existing draft has been edited; left untouched');
-    must(Number(p.price)===product.price,'Existing draft price changed; left untouched');
+    for(const k of ['slug','title','description','category','product_type','access_type'])must(p[k]===product[k],'Existing draft has been edited; left untouched');
+    if(Number(p.price)===1.5&&p.currency==='EUR'&&pkg.slug.startsWith('gw-generated-cloud-')){
+      await call(query('products',{id:'eq.'+j.id,status:'eq.draft',price:'eq.1.5',currency:'eq.EUR'}),{method:'PATCH',body:{price:1.49,currency:'USD'},headers:{Prefer:'return=representation'}});
+      const rows=await call(query('products',{id:'eq.'+j.id,select:'price,currency,status'}));
+      must(rows.length===1&&rows[0].status==='draft'&&Number(rows[0].price)===1.49&&rows[0].currency==='USD','Existing draft price update not verified');
+    }else must(Number(p.price)===product.price&&p.currency===product.currency,'Existing draft price changed; left untouched');
   }else{
     await call('/rest/v1/products',{method:'POST',body:product,headers:{Prefer:'return=minimal'}});
   }
