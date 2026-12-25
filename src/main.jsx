@@ -30,7 +30,10 @@ import "./style.css";
 import { cards as staticCards } from "./cards";
 import { fetchPublishedCards, freshPublishedDownload } from "./publishedCards.js";
 import { fetchGeneratedPremium } from "./generatedPremium.js";
-const categories = [
+import { YEAR_COLLECTION, availableCategories, matchesCategory, newestFirst, categoryLabel } from "./catalogView.js";
+const categoryIcons = [
+  { name: YEAR_COLLECTION, icon: Sparkles },
+  { name: "New Year", icon: Sparkles },
   { name: "Christmas", icon: Sparkles },
   { name: "Birthday", icon: Cake },
   { name: "For Her", icon: Flower2 },
@@ -61,7 +64,9 @@ function App() {
     fetchGeneratedPremium().then(items=>{if(alive)setGeneratedPremium(items)}).catch(()=>{});
     return ()=>{alive=false};
   }, []);
-  const cards = useMemo(() => [...generatedPremium, ...publishedCards, ...staticCards], [generatedPremium, publishedCards]);
+  const cards = useMemo(() => newestFirst([...generatedPremium, ...publishedCards, ...staticCards]), [generatedPremium, publishedCards]);
+  const categoryNames = useMemo(() => availableCategories(cards), [cards]);
+  const categories = categoryNames.map(name=>({name,icon:categoryIcons.find(c=>c.name===name)?.icon||Gift}));
 
   const [favs, setFavs] = useState(() => {
     try {
@@ -141,10 +146,8 @@ function App() {
         (c) =>
           (!showFavorites || favs.includes(c.id)) &&
           (cardType === "all" || (c.type ?? "free") === cardType) &&
-          (category === "All" ||
-            c.category === category ||
-            c.audience === category) &&
-          `${c.title} ${c.description} ${c.audience}`
+          matchesCategory(c, category) &&
+          `${c.title} ${c.description} ${c.audience} ${c.category} ${matchesCategory(c,YEAR_COLLECTION)?YEAR_COLLECTION:""}`
             .toLowerCase()
             .includes(search.toLowerCase()),
       ),
@@ -206,6 +209,7 @@ function App() {
             <a href="#top" onClick={() => setMenu(false)}>
               Home
             </a>
+            <button onClick={() => choose(YEAR_COLLECTION)}>2027 Greetings</button>
             <button onClick={() => choose("Birthday")}>Birthday</button>
             <button onClick={() => choose("For Her")}>For Her</button>
             <button onClick={() => choose("For Him")}>For Him</button>
@@ -275,7 +279,7 @@ function App() {
               </div>
               <div className="trending">
                 Popular:{" "}
-                {["Birthday", "For Him", "For Her"].map((x) => (
+                {[YEAR_COLLECTION, "Birthday", "For Him", "For Her"].map((x) => (
                   <button key={x} onClick={() => choose(x)}>
                     {x}
                   </button>
@@ -335,7 +339,7 @@ function App() {
             </button>
           </div>
           <div className="filterbar">
-            {["All", "Birthday", "Christmas", "For Her", "For Him"].map((x) => (
+            {["All", ...categoryNames].map((x) => (
               <button
                 className={category === x ? "filter active" : "filter"}
                 onClick={() => setCategory(x)}
@@ -394,7 +398,8 @@ function App() {
                       </h3>
 
                       <p>
-                        {c.audience} · {c.category}
+                        {c.audience} · {categoryLabel(c)}
+                        {c.type === "premium" && Number.isFinite(c.price) && ` · ${new Intl.NumberFormat("en-US", {style:"currency",currency:c.currency || "USD"}).format(c.price)}`}
                       </p>
                     </div>
                     <button
