@@ -22,7 +22,7 @@ export function gumroadTags(m){
 }
 export function draftArgs(dir,pkg,thumbnail=join(dir,'gumroad-thumbnail.png')){
   const {m,slug}=pkg;
-  return ['products','create','--draft','--type','digital','--price','1.50','--currency','eur',
+  return ['products','create','--draft','--type','digital','--price','1.49','--currency','usd',
     '--name',m.title,'--description',html(m.description),'--custom-permalink',slug,
     '--file',join(dir,'buyer.zip'),'--file-name','Golden Wishes - greeting card.zip',
     '--cover-image',join(dir,'cover.png'),'--preview-video',join(dir,'preview.mp4'),'--thumbnail',thumbnail,
@@ -31,9 +31,9 @@ export function draftArgs(dir,pkg,thumbnail=join(dir,'gumroad-thumbnail.png')){
 export function checkPlan(plan,slug){
   const req=plan?.request,b=req?.body;
   requireThat(plan?.dry_run===true&&req.method==='POST'&&req.path==='/products'&&
-    [true,'true'].includes(b?.draft)&&Number(b?.price)===150&&
-    String(b?.price_currency_type).toLowerCase()==='eur'&&b?.custom_permalink===slug,
-    'CLI dry-run did not confirm a private EUR 1.50 draft; stopped before upload.');
+    [true,'true'].includes(b?.draft)&&Number(b?.price)===149&&
+    String(b?.price_currency_type).toLowerCase()==='usd'&&b?.custom_permalink===slug,
+    'CLI dry-run did not confirm a private USD 1.49 draft; stopped before upload.');
   requireThat(plan.uploads?.some(u=>u.kind==='thumbnail'),'CLI dry-run did not include the catalog thumbnail; stopped before upload.');
 }
 // Prepare a 720x720 thumbnail from the verified, already watermarked public cover.
@@ -95,6 +95,35 @@ export async function repairThumbnail(dir,pkg,call,live,store,prepare=makeThumbn
     console.log('Thumbnail verified:',pkg.slug);return 'updated';
   }finally{await thumb.cleanup();}
 }
+export async function repriceExisting(dir,pkg,call,live,store){
+  let j;
+  try{j=JSON.parse(await readFile(join(dir,'gumroad-draft.json'),'utf8'));}catch(e){if(e.code==='ENOENT')return 'skipped';throw e;}
+  if(j.status!=='created')throw Error('Unresolved Gumroad journal: '+pkg.slug);
+  requireThat(j.signature===pkg.signature&&j.slug===pkg.slug&&j.account===store&&typeof j.id==='string'&&/^[A-Za-z0-9_+=-]+$/.test(j.id),'Gumroad journal mismatch');
+  const view=()=>call(['products','view',j.id,'--json','--no-input','--quiet'])?.product;
+  const identity=p=>{
+    const urlMatches=[p?.short_url,p?.url,p?.product_url].some(v=>{
+      try{const u=new URL(v);return u.protocol==='https:'&&u.hostname===store+'.gumroad.com'&&(u.pathname==='/l/'+pkg.slug||u.pathname==='/l/'+pkg.slug+'/');}catch{return false;}
+    });
+    requireThat(p?.id===j.id&&p.name===pkg.m.title&&(urlMatches||p.custom_permalink===pkg.slug)&&typeof p.published==='boolean','Product identity/status not verified: '+pkg.slug);
+  };
+  const price=p=>[Number(p.price),String(p.currency||p.price_currency_type).toUpperCase()];
+  const before=view();identity(before);
+  const [cents,currency]=price(before);
+  if(cents===149&&currency==='USD'){console.log('Already USD 1.49:',pkg.slug);return 'skipped';}
+  requireThat(cents===150&&currency==='EUR','Unexpected price; not replaced: '+pkg.slug);
+  const args=['products','update',j.id,'--price','1.49','--currency','usd','--json','--no-input','--quiet'];
+  const plan=call([...args,'--dry-run']), req=plan?.request,body=req?.body;
+  requireThat(plan?.dry_run===true&&req?.method==='PUT'&&decodeURIComponent(req.path)==='/products/'+j.id&&Number(body?.price)===149&&String(body?.price_currency_type).toLowerCase()==='usd'&&Object.keys(body).every(k=>['price','price_currency_type'].includes(k))&&!plan.follow_up_requests?.length&&!plan.uploads?.length,'CLI dry run did not confirm price-only update.');
+  if(!live){console.log('EUR 1.50 -> USD 1.49:',pkg.m.title);return 'planned';}
+  const current=view();identity(current);const [now,cc]=price(current);
+  if(now===149&&cc==='USD')return 'skipped';
+  requireThat(now===150&&cc==='EUR'&&current.published===before.published,'Listing changed since preview; stopped.');
+  call(args);
+  const after=view();identity(after);const [final,fc]=price(after);
+  requireThat(final===149&&fc==='USD'&&after.published===current.published,'Price/status not verified; inspect Gumroad.');
+  console.log('Verified USD 1.49:',pkg.m.title);return 'updated';
+}
 function cli(exe,args){
   const env={...process.env};
   // No alternate API bases or inherited seller token; use the signed-in CLI account.
@@ -142,7 +171,7 @@ export async function createDraft(dir,pkg,call,live,account,recover=false,prepar
   try{
   const args=draftArgs(dir,pkg,thumb.path);
   checkPlan(call([...args,'--dry-run']),pkg.slug);
-  if(!live){console.log('Verified unpublished EUR 1.50 plan:',pkg.slug);return;}
+  if(!live){console.log('Verified unpublished USD 1.49 plan:',pkg.slug);return;}
   const journal={signature:pkg.signature,slug:pkg.slug,account,status:'attempted'};
   await writeFile(state,JSON.stringify(journal,null,2),{flag:'wx'});
   const result=call(args),p=result?.product;
@@ -153,17 +182,17 @@ export async function createDraft(dir,pkg,call,live,account,recover=false,prepar
   await rename(state+'.next',state);
   const verified=call(['products','view',p.id,'--json','--no-input','--quiet'])?.product;
   requireThat(p.published===false&&verified?.published===false,'Product status was not confirmed private; inspect Gumroad immediately.');
-  requireThat(Number(verified.price)===150&&String(verified.currency||verified.price_currency_type).toLowerCase()==='eur','Price not confirmed EUR 1.50; inspect draft.');
+  requireThat(Number(verified.price)===149&&String(verified.currency||verified.price_currency_type).toLowerCase()==='usd','Price not confirmed USD 1.49; inspect draft.');
   await writeFile(state+'.next',JSON.stringify({...pending,status:'created'},null,2),{flag:'wx'});
   await rename(state+'.next',state);
-  console.log('Gumroad private draft created: '+mSafe(pkg.m.title)+' | EUR 1.50 | '+p.id);
+  console.log('Gumroad private draft created: '+mSafe(pkg.m.title)+' | USD 1.49 | '+p.id);
   if(!verified.thumbnail_url)console.warn('Thumbnail not yet visible in product response; check with -ThumbnailPlan.');
   }finally{await thumb.cleanup();}
 }
 function mSafe(s){return s.replace(/[\u0000-\u001f\u007f]/g,' ');}
 async function main(){
   const [exe,folder,store,mode,recovery]=process.argv.slice(2);
-  requireThat(exe&&folder&&/^[a-z0-9-]+$/.test(store)&&['--dry-run','--create-drafts','--thumbnail-plan','--apply-thumbnails'].includes(mode),'Invalid arguments');
+  requireThat(exe&&folder&&/^[a-z0-9-]+$/.test(store)&&['--dry-run','--create-drafts','--thumbnail-plan','--apply-thumbnails','--reprice-plan','--apply-prices'].includes(mode),'Invalid arguments');
   const call=args=>cli(exe,args);
   const u=call(['user','--json','--no-input','--quiet']).user;
   const name=String(u?.username||'').toLowerCase();
@@ -172,6 +201,17 @@ async function main(){
   requireThat(name===store||validUrl,'Signed-in store did not match '+store+'; no uploads made.');
   const dirs=(await readdir(folder,{withFileTypes:true})).filter(d=>d.isDirectory()&&/^premium-cloud-\d{4}-\d{2}-\d{2}-[12]-[a-z0-9-]+-motion-v2$/.test(d.name)).map(d=>join(folder,d.name)).sort();
   requireThat(dirs.length,'No generated cloud product packages found.');
+  if(mode==='--reprice-plan'||mode==='--apply-prices'){
+    const counts={planned:0,updated:0,skipped:0};
+    let failed=0;
+    for(const dir of dirs){
+      try{const status=await repriceExisting(dir,await readPackage(dir),call,mode==='--apply-prices',store);counts[status]++;}
+      catch(e){failed++;console.error('Price check failed: '+e.message);}
+    }
+    console.log('Price summary:',JSON.stringify({...counts,failed}));
+    if(failed)process.exitCode=1;
+    return;
+  }
   if(mode==='--thumbnail-plan'||mode==='--apply-thumbnails'){
     let failed=0;const counts={planned:0,updated:0,skipped:0};
     for(const dir of dirs){
