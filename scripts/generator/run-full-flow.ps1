@@ -22,11 +22,8 @@ function Register-FlowTask($Name,$TaskMode,$Triggers,$Minutes){
     $script=Join-Path $PSScriptRoot 'run-full-flow.ps1'
     $taskArguments="-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$script`" -Mode $TaskMode -OutputDir `"$OutputDir`" -Board `"$Board`""
     $action=New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $taskArguments -WorkingDirectory $Repo
-    if($TaskMode -eq 'Sync'){
-        $settings=New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes $Minutes)
-    }else{
-        $settings=New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes $Minutes)
-    }
+    # Both jobs must start and continue on battery, including missed-run recovery.
+    $settings=New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes $Minutes)
     $principal=New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
     Register-ScheduledTask -TaskName $Name -Action $action -Trigger $Triggers -Settings $settings -Principal $principal -Force | Out-Null
 }
@@ -38,7 +35,17 @@ if($Mode -eq 'Install'){
         if($old -and $old.State -eq 'Running'){throw "Wait for the running task to finish: $name"}
     }
     # Replace the original scheduled task rather than adding another artwork job.
-    $daily=New-ScheduledTaskTrigger -Daily -At 10:00
+    # A logon/unlock catches a missed morning immediately; half-hour checks catch
+    # resume without unlocking, a busy flow lock, or a temporarily unavailable engine.
+    $user=[Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $daily=@(0..27 | ForEach-Object {New-ScheduledTaskTrigger -Daily -At ((Get-Date).Date.AddHours(10).AddMinutes(30*$_))})
+    $daily+=New-ScheduledTaskTrigger -AtLogOn -User $user
+    try {
+        $class=Get-CimClass -Namespace 'ROOT\Microsoft\Windows\TaskScheduler' -ClassName 'MSFT_TaskSessionStateChangeTrigger'
+        $daily+=New-CimInstance -CimClass $class -ClientOnly -Property @{StateChange=[uint32]8;UserId=$user;Enabled=$true}
+    } catch {
+        Write-Warning 'Unlock trigger unavailable; logon and half-hour recovery remain enabled.'
+    }
     $sync=@(11,13,15,17,19,21,23 | ForEach-Object {New-ScheduledTaskTrigger -Daily -At ((Get-Date).Date.AddHours($_))})
     # Pin the reviewed source revision; re-install after an intentional code upgrade.
     $rev=git -C $Repo rev-parse HEAD
@@ -53,14 +60,68 @@ if($Mode -eq 'Install'){
     $shortcut.Arguments="-NoExit -NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $PSScriptRoot 'run-full-flow.ps1')`" -Mode Sync -OutputDir `"$OutputDir`" -Board `"$Board`""
     $shortcut.WorkingDirectory=$Repo
     $shortcut.Save()
-    Write-Host 'Installed: daily generation 10:00; sync every two hours 11:00-23:00; desktop sync shortcut.'
+    Write-Host 'Installed: daily generation 10:00, catch-up at logon/unlock and every 30 minutes until 23:30; battery allowed; sync every two hours 11:00-23:00.'
     Write-Host "Logs: $State"
     return
+}
+# A successful run is recorded only after both private import and Gumroad draft
+# preparation complete. Do not overwrite useful logs on a no-op trigger.
+function Get-DailyReceipt([string]$Day){
+    Join-Path $State "daily-success-$Day.txt"
+}
+function Test-DailyDone([string]$Day){
+    $receipt=Get-DailyReceipt $Day
+    if(!(Test-Path -LiteralPath $receipt)){return $false}
+    return ((Get-Content -LiteralPath $receipt -Raw).Trim() -eq $OutputDir)
+}
+function Test-DockerReady {
+    # A hung Docker CLI must not block the entire scheduled task.
+    $p=New-Object System.Diagnostics.Process
+    try{
+        $p.StartInfo.FileName=(Get-Command docker -ErrorAction Stop).Source
+        $p.StartInfo.Arguments='info --format "{{.ServerVersion}}"'
+        $p.StartInfo.UseShellExecute=$false
+        $p.StartInfo.CreateNoWindow=$true
+        $p.StartInfo.RedirectStandardOutput=$true
+        $p.StartInfo.RedirectStandardError=$true
+        [void]$p.Start()
+        if(!$p.WaitForExit(10000)){
+            try{$p.Kill()}catch{}
+            return $false
+        }
+        return ($p.ExitCode -eq 0)
+    }catch{return $false}finally{$p.Dispose()}
+}
+function Wait-DockerReady {
+    if(Test-DockerReady){return}
+    $desktop=Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
+    if((Test-Path -LiteralPath $desktop) -and !(Get-Process -Name 'Docker Desktop' -ErrorAction SilentlyContinue)){
+        Write-Host 'Starting Docker Desktop for the missed daily run.'
+        Start-Process -FilePath $desktop
+    }
+    $deadline=(Get-Date).AddMinutes(5)
+    do{
+        Write-Host 'Waiting for Docker engine readiness...'
+        Start-Sleep -Seconds 15
+        if(Test-DockerReady){return}
+    }while((Get-Date) -lt $deadline)
+    throw 'Docker engine unavailable after five minutes. The next scheduled check can recover.'
 }
 $lock=$null
 try{$lock=[IO.File]::Open((Join-Path $State 'flow.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)}catch [IO.IOException]{Write-Host 'Another Golden Wishes run is active; skipped.';return}
 $transcript=$false
 try {
+    if($Mode -eq 'Daily'){
+        $now=Get-Date
+        if($now.Hour -lt 10){
+            Write-Host 'Daily generation is due from 10:00; no work before then.'
+            return
+        }
+        if(Test-DailyDone ($now.ToString('yyyy-MM-dd'))){
+            Write-Host 'Today already completed; no duplicate generation.'
+            return
+        }
+    }
     Start-Transcript -LiteralPath (Join-Path $State "latest-$($Mode.ToLowerInvariant()).log") -Force | Out-Null
     $transcript=$true
     Check-Setup
@@ -70,6 +131,9 @@ try {
     $changes=git -C $Repo status --porcelain --untracked-files=no
     if($LASTEXITCODE -ne 0 -or $changes){throw 'Tracked source has local changes. No automated run.'}
     if($Mode -eq 'Daily'){
+        Wait-DockerReady
+        $day=(Get-Date).ToString('yyyy-MM-dd')
+        if(Test-DailyDone $day){return}
         # Conservative cap for generated assets, not an account-wide quota reading.
         $bytes=(Get-ChildItem -LiteralPath $OutputDir -Directory | Where-Object {$_.Name -match '^premium-.*-motion-v2$'} | ForEach-Object {
             Get-ChildItem -LiteralPath $_.FullName -File | Where-Object {$_.Name -in @('buyer.zip','cover.png','preview.mp4')}
@@ -79,7 +143,19 @@ try {
         if($LASTEXITCODE -ne 0){throw 'Generation or private import failed.'}
         & (Join-Path $PSScriptRoot 'connect-gumroad.ps1') -CreateDrafts -OutputDir $OutputDir
         if($LASTEXITCODE -ne 0){throw 'Gumroad private draft creation stopped.'}
-        Write-Host 'Review your new private drafts on Gumroad. No product or Pin was published.'
+        # Do not record a successful day when upstream skipped an earlier failed
+        # attempt or the catalog contains only products from previous dates.
+        foreach($slot in 1,2){
+            $pattern="^premium-cloud-$day-$slot-[a-z0-9-]+-motion-v2$"
+            $packages=@(Get-ChildItem -LiteralPath $OutputDir -Directory | Where-Object {$_.Name -match $pattern})
+            if($packages.Count -ne 1){throw "Today's slot $slot is missing or ambiguous; inspect the daily log."}
+            $journal=Join-Path $packages[0].FullName 'gumroad-draft.json'
+            if(!(Test-Path -LiteralPath $journal)){throw "Gumroad draft not confirmed for today's slot $slot."}
+            $entry=Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json
+            if($entry.status -ne 'created'){throw "Gumroad draft unresolved for today's slot $slot; inspect Gumroad before retrying."}
+        }
+        Set-Content -LiteralPath (Get-DailyReceipt $day) -Value $OutputDir -Encoding UTF8
+        Write-Host "Daily completed: $day. Review your new private drafts on Gumroad. No product or Pin was published."
     } else {
         $json=node (Join-Path $PSScriptRoot 'plan-approved-sync.mjs') $Exe $OutputDir
         if($LASTEXITCODE -ne 0){throw 'Read-only catalog check failed; nothing deployed.'}
