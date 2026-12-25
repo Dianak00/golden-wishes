@@ -391,7 +391,7 @@ def export(entry,source,out):
         for fn in ('background.png','mark.png'):(tmp/fn).unlink()
         files=['card.mp4','card.gif','card.png','cover.png','preview.mp4','buyer.zip','Read me.txt']
         description=entry['message']+' A luxury animated digital greeting. Includes watermark-free MP4, GIF and PNG in a ZIP file. No physical item. Personal use only.'
-        meta={'renderer_version':MOTION_VERSION,'status':'draft','title':entry['title'],'category':entry['category'],'price_eur':1.5,'description':description,'keywords':entry['keywords'],'creative_spec':entry,'source_sha256':sha(source),'sha256':{fn:sha(tmp/fn) for fn in files}}
+        meta={'renderer_version':MOTION_VERSION,'status':'draft','title':entry['title'],'category':entry['category'],**({'price_usd':1.49} if ident.startswith('cloud-') else {'price_eur':1.5}),'description':description,'keywords':entry['keywords'],'creative_spec':entry,'source_sha256':sha(source),'sha256':{fn:sha(tmp/fn) for fn in files}}
         (tmp/'listing.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf8')
         tmp.rename(dest);print('Created:',dest,flush=True);return True
     finally:
