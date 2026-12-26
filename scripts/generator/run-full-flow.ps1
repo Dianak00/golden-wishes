@@ -146,7 +146,8 @@ try {
         # Do not record a successful day when upstream skipped an earlier failed
         # attempt or the catalog contains only products from previous dates.
         foreach($slot in 1,2){
-            $pattern="^premium-cloud-$day-$slot-[a-z0-9-]+-motion-v2$"
+            # Bonus packs are separate manually requested products, not daily slots.
+            $pattern="^premium-cloud-$day-$slot-(?!bonus-)[a-z0-9-]+-motion-v2$"
             $packages=@(Get-ChildItem -LiteralPath $OutputDir -Directory | Where-Object {$_.Name -match $pattern})
             if($packages.Count -ne 1){throw "Today's slot $slot is missing or ambiguous; inspect the daily log."}
             $journal=Join-Path $packages[0].FullName 'gumroad-draft.json'
