@@ -145,8 +145,22 @@ function storyRecipe(day,slot,year,month,date,n){
   const personalized=slot===2;
   const experience=personalized?(cycle%2===0?'interactive':'personalizable'):'cinematic';
   // The narrative subject takes priority over the old generic editorial scene.
-  const prompt=`Vertical 9:16 original premium magical greeting artwork. ${scene}. Strong central visual storytelling, rich jewel colors, cinematic lighting, tangible detail, artful composition. Keep lower quarter relatively dark but textured for readable greeting text. Fill the frame with atmosphere and details, no empty black band. NOT a restaurant, NOT a city promenade, NOT a generic luxury interior. No text, no letters, no typography, no logo, no watermark. ${mode==='clock'?'Do not draw a clock or numerals; the clock is composited separately.':''}`;
-  return {id:`cloud-${day}-${slot}-${slug(category)}`,title:`${category==='New Year'?category+' '+headline[1]:category} – ${concept}${personalized?' | Interactive Card':''}`,headline,message,category,keywords:[category.toLowerCase(),personalized?'interactive card':'cinematic card','digital greeting','animated card','GIF'],price_usd:1.49,motion_style,visual_style:'story-v3',design_profile,text_layout:design_profile==='poetry'?'left':design_profile==='modern'?'right':'center',prompt,seed:parseInt(digest(day+'|'+slot).slice(0,7),16),cinematic:mode,experience,interactive_html:personalized};
+  let prompt=`Vertical 9:16 original premium magical greeting artwork. ${scene}. Strong central visual storytelling, rich jewel colors, cinematic lighting, tangible detail, artful composition. Keep lower quarter relatively dark but textured for readable greeting text. Fill the frame with atmosphere and details, no empty black band. NOT a restaurant, NOT a city promenade, NOT a generic luxury interior. No text, no letters, no typography, no logo, no watermark. ${mode==='clock'?'Do not draw a clock or numerals; the clock is composited separately.':''}`;
+  // One landscape generation produces three consecutive portrait story frames.
+  // Total pixels and number of AI requests per day are unchanged.
+  const beats={
+    clock:['a large ornate gold pocket watch on dark blue velvet, surrounded by unlit festive ornaments, quiet anticipation','the same pocket watch glowing gold, its hands nearly at midnight, magical sparks and first fireworks in the background','the same watch at midnight, spectacular jewel-colored fireworks and radiant golden confetti fill the scene'],
+    globe:['a large crystal snow globe with a dark quiet miniature village inside','the same village begins to glow, snow swirls inside the globe, gold lights flicker on','the miniature village is fully illuminated, magical snow and stars shimmer around the globe'],
+    gift:['an exquisitely wrapped sapphire and gold gift box completely closed, faint light at its seam','the same lid rises slightly, brilliant warm light and a few magical butterflies escape from the gap','the same gift wide open, luminous butterflies burst upward, glowing flowers and stardust surround it'],
+    letter:['an ivory envelope sealed with red wax on luxurious burgundy velvet, candlelight, rose petals','the same wax seal breaks and an ivory letter begins sliding out of the opened envelope','the letter is fully revealed on velvet, radiant golden light, roses and magical hearts around it'],
+    garden:['a closed rose-covered garden gate at twilight, only a hint of warm light beyond','the same gate opens to reveal a beautiful blooming garden, a few butterflies appear','the open gate frames a lush enchanted flower garden, luminous butterflies fly toward the viewer'],
+    heart:['a dark blue star-filled sky over a quiet lake, isolated scattered golden stars','golden stars begin connecting into the outline of a heart, gentle light reflects in the water','a complete radiant heart constellation glows over the lake, golden stars and soft light surround it']
+  };
+  if(!personalized){
+    const [a,b,c]=beats[mode]||beats.gift;
+    prompt=`LANDSCAPE 7:4 original luxury cinematic storyboard, exactly THREE equal-width vertical panels side-by-side, no gaps or dividers. Three sequential shots of the SAME magical scene, identical main object and camera position. LEFT PANEL: ${a}. MIDDLE PANEL: ${b}. RIGHT PANEL: ${c}. Rich magical fine-art realism, jewel tones, ornate textures, cinematic lighting, visual change in each panel. Keep lower quarter naturally darker and uncluttered for greeting added later. Straight vertical panel edges exactly at one third and two thirds. NO text, watermark, branding, labels or people. No empty black band.`;
+  }
+  return {id:`cloud-${day}-${slot}-${slug(category)}`,title:`${category==='New Year'?category+' '+headline[1]:category} – ${concept}${personalized?' | Interactive Card':''}`,headline,message,category,keywords:[category.toLowerCase(),personalized?'interactive card':'cinematic card','digital greeting','animated card','GIF'],price_usd:1.49,motion_style,visual_style:'story-v3',design_profile,text_layout:design_profile==='poetry'?'left':design_profile==='modern'?'right':'center',prompt,seed:parseInt(digest(day+'|'+slot).slice(0,7),16),cinematic:mode,experience,interactive_html:personalized,...(!personalized?{storyboard:3}: {})};
 }
 
 export function recipe(day,slot){
@@ -177,7 +191,7 @@ export function recipe(day,slot){
 export async function imageRequest(account,token,entry,fetcher=fetch){
   if(!/^[a-f0-9]{32}$/i.test(account))throw new Error('Invalid Cloudflare Account ID');
   const form=new FormData();
-  for(const [k,v] of Object.entries({prompt:entry.prompt,width:W,height:H,seed:entry.seed}))form.append(k,String(v));
+  for(const [k,v] of Object.entries({prompt:entry.prompt,width:entry.storyboard===3?H:W,height:entry.storyboard===3?W:H,seed:entry.seed}))form.append(k,String(v));
   const res=await fetcher(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${MODEL}`,{method:'POST',headers:{Authorization:'Bearer '+token},body:form,signal:AbortSignal.timeout(120000),redirect:'error'});
   if(!res.ok)throw new Error(`Cloudflare generation failed (HTTP ${res.status}). No automatic retry or paid fallback.`);
   const js=await res.json(),encoded=js.result?.image;
