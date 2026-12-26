@@ -29,3 +29,6 @@ Disable-ScheduledTask -TaskName 'Golden Wishes Generator'
 ```
 Use -Build to rebuild the local Docker image, -Date YYYY-MM-DD for a specific day.
 No change to main, database, live website or Gumroad/Pinterest accounts is needed.
+
+### New Year jewel collection (2026-12-27 through 2027-01-05)
+The daily first slot uses a unique cloud-generated nighttime background, original reusable jewel lettering, locally animated launch trails, fireworks and metallic text highlights (12-second MP4/GIF). The second slot keeps its independent interactive/personalizable HTML experience. Both remain USD 1.49, with no extra artwork requests, and Gumroad drafts only. Seasonal jewel text/layout variants reuse the lettering asset; after January 5 the standard story recipes resume. Reinstall the full-flow scheduled task after fetching this commit. No additional Docker image build is required by the new renderer.

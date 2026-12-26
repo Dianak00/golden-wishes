@@ -163,8 +163,33 @@ function storyRecipe(day,slot,year,month,date,n){
   return {id:`cloud-${day}-${slot}-${slug(category)}`,title:`${category==='New Year'?category+' '+headline[1]:category} – ${concept}${personalized?' | Interactive Card':''}`,headline,message,category,keywords:[category.toLowerCase(),personalized?'interactive card':'cinematic card','digital greeting','animated card','GIF'],price_usd:1.49,motion_style,visual_style:'story-v3',design_profile,text_layout:design_profile==='poetry'?'left':design_profile==='modern'?'right':'center',prompt,seed:parseInt(digest(day+'|'+slot).slice(0,7),16),cinematic:mode,experience,interactive_html:personalized,...(!personalized?{storyboard:3}: {})};
 }
 
+// Premium 2027 seasonal cards: one new original background per day, with a
+// locally rendered jewel-letter reveal and real animated fireworks. No extra AI call.
+const JEWEL_SCENES=[
+ ['Amethyst Midnight','royal violet, indigo and champagne gold','a spectacular modern waterfront skyline, glass towers, golden windows and purple reflections in the river'],
+ ['Emerald Celebration','deep emerald, teal and antique gold','a grand illuminated European waterfront with architectural towers and gold reflections, distant snow-covered roofs'],
+ ['Ruby Midnight','ruby, plum and warm copper','a luxurious harbor skyline framed by subtle far-edge winter garlands and candlelit terraces, warm reflected lights'],
+ ['Sapphire Skyline','cobalt, midnight sapphire and platinum','a snowy mountain resort and elegant illuminated town on a tranquil lake, crisp deep blue reflections'],
+ ['Champagne Horizon','midnight navy and amber gold','an elegant coastal city at midnight with glittering water, distant architectural landmarks and illuminated piers'],
+ ['Rose Gold Celebration','blush mauve and antique rose gold','a romantic distant city silhouette with warm window lights and luminous rose-purple mist above a river'],
+ ['Celestial Gala','deep indigo and gold','a majestic castle and winter town with warm windows across a quiet lake, rich celestial night sky'],
+ ['Violet Marina','amethyst and rose gold','a dazzling marina and modern city, elegant glowing bridges and iridescent water'],
+ ['Golden Winter Night','dark pine and golden amber','an ornate winter palace skyline with glowing windows, a frozen reflecting pool and golden lights'],
+ ['Pearl Midnight','midnight blue and pearl gold','a luminous art deco cityscape across a blue harbor beneath soft cloud formations']
+];
+function jewelRecipe(day,slot){
+ const n=Math.round((Date.parse(day)-Date.parse('2026-12-27'))/86400000);
+ const [concept,palette,scene]=JEWEL_SCENES[n%JEWEL_SCENES.length];
+ return {id:'cloud-'+day+'-'+slot+'-new-year',title:'New Year 2027 – '+concept,
+ headline:['Happy','New Year','2027'],message:'May 2027 bring you joy, peace and beautiful new beginnings.',
+ category:'New Year',keywords:['new year 2027','happy new year','fireworks','animated greeting','luxury card','MP4','GIF'],
+ price_usd:1.49,interactive_html:false,visual_style:'jewel-new-year',experience:'cinematic',cinematic:'firework',jewel_variant:n,
+ prompt:'Original portrait 9:16 luxury cinematic night photograph. '+scene+'. Jewel palette: '+palette+'. Detailed illuminated architecture and reflections occupy the lower quarter only; leave the upper 75 percent as spacious atmospheric dark richly colored sky with soft natural cloud textures for animated gold lettering and fireworks added later. Natural cinematic depth, rich saturation, high-end professional photography. NO fireworks, no sparks, no letters, no words, no numerals, no watermark, no people. No empty black strip.',
+ seed:parseInt(digest(day+'|'+slot).slice(0,7),16)};
+}
 export function recipe(day,slot){
   const [year,month,date]=day.split('-').map(Number),n=Math.floor(Date.UTC(year,month-1,date)/86400000);
+  if(slot===1&&day>='2026-12-27'&&day<='2027-01-05')return jewelRecipe(day,slot);
   if(day>='2026-12-27')return storyRecipe(day,slot,year,month,date,n);
   // Prioritize the upcoming New Year from Dec 22 through Jan 1 without changing historical manifests.
   if((month===12&&date>=22)||(month===1&&date===1)||(slot===1&&month===1&&date<=5))return cinematicDirection(newYearRecipe(day,slot,year,month,n),day,slot,n);
@@ -234,6 +259,7 @@ async function cli(){
   await generateDay(root,day,Number(count),JSON.parse(input));
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)cli().catch(e=>{console.error(e.message);process.exitCode=1;});
+
 
 
 

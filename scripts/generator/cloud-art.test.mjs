@@ -85,17 +85,17 @@ test('new daily pair: independent concepts, genuine interactive package, and no 
    const d='2026-12-'+i,a=recipe(d,1),b=recipe(d,2);
    assert.equal(a.category,'New Year');assert.equal(a.interactive_html,false);
    assert.equal(b.interactive_html,true);assert.notEqual(a.category,b.category);
-   assert.notEqual(a.prompt,b.prompt);assert.ok(a.prompt.includes('LEFT PANEL'));assert.equal(a.storyboard,3);assert.equal(b.storyboard,undefined);
+   assert.notEqual(a.prompt,b.prompt);assert.equal(a.visual_style,'jewel-new-year');assert.equal(a.storyboard,undefined);assert.equal(b.storyboard,undefined);
    assert.equal(a.price_usd,1.49);assert.equal(b.price_usd,1.49);
    modes.add(b.cinematic);experiences.add(b.experience);
  }
  assert.equal(modes.size,5);assert.equal(experiences.size,2);
- assert.equal(recipe('2026-12-27',1).cinematic,'clock');
+ assert.equal(recipe('2026-12-27',1).cinematic,'firework');
  assert.equal(recipe('2026-12-27',2).cinematic,'gift');
 });
 
 test('storyboard swaps dimensions, using one request for three scenes',async()=>{
- const entry=recipe('2026-12-27',1),bytes=Buffer.concat([Buffer.from([255,216,255]),Buffer.alloc(2997)]);
+ const entry=recipe('2027-01-06',1),bytes=Buffer.concat([Buffer.from([255,216,255]),Buffer.alloc(2997)]);
  let calls=0;
  await imageRequest(credentials.account,credentials.token,entry,async(_,options)=>{
    calls++;assert.equal(options.body.get('width'),'1792');assert.equal(options.body.get('height'),'1024');

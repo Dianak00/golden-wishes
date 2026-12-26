@@ -709,6 +709,7 @@ def export(entry,source,out):
         return False
     tmp=Path(tempfile.mkdtemp(prefix='.render-',dir=out))
     try:
+        jewel=entry.get('visual_style')=='jewel-new-year'
         frames=storyboard_frames(source) if entry.get('storyboard')==3 else None
         if frames:
             bg=frames[-1].resize((W,H),Image.Resampling.LANCZOS)
@@ -728,18 +729,23 @@ def export(entry,source,out):
             dark=Image.new('RGBA',(W,H),(16,10,18,0))
             dark.putalpha(shade.resize((W,H),Image.Resampling.BICUBIC))
             bg=Image.alpha_composite(bg.convert('RGBA'),dark).convert('RGB')
-        overlay=typography(entry)
-        card_bg=bg.convert('RGBA')
-        if not frames and entry.get('visual_style')=='story-v3' and entry.get('cinematic')=='clock':
-            style=style_for(entry);sprites={r:sprite(r,style[1]) for r in (12,48)}
-            hero=hero_frame(8,'clock',None,style,sprites,cover=True).resize((W,H),Image.Resampling.LANCZOS)
-            card_bg=Image.alpha_composite(card_bg,hero)
-        Image.alpha_composite(card_bg,overlay).convert('RGB').save(tmp/'card.png')
-        bg.save(tmp/'background.png')
-        if frames:
-            frames[-1]=bg.resize((EW,EH),Image.Resampling.LANCZOS)
-            storyboard_motion(frames,entry,tmp)
-        else:render_motion(bg,entry,tmp)
+        if jewel:
+            from jewel_motion import render as render_jewel
+            render_jewel(bg,entry,tmp,SECONDS,FPS)
+            bg.save(tmp/'background.png')
+        else:
+            overlay=typography(entry)
+            card_bg=bg.convert('RGBA')
+            if not frames and entry.get('visual_style')=='story-v3' and entry.get('cinematic')=='clock':
+                style=style_for(entry);sprites={r:sprite(r,style[1]) for r in (12,48)}
+                hero=hero_frame(8,'clock',None,style,sprites,cover=True).resize((W,H),Image.Resampling.LANCZOS)
+                card_bg=Image.alpha_composite(card_bg,hero)
+            Image.alpha_composite(card_bg,overlay).convert('RGB').save(tmp/'card.png')
+            bg.save(tmp/'background.png')
+            if frames:
+                frames[-1]=bg.resize((EW,EH),Image.Resampling.LANCZOS)
+                storyboard_motion(frames,entry,tmp)
+            else:render_motion(bg,entry,tmp)
         run(['-i',str(tmp/'card.mp4'),'-filter_complex_threads','1','-filter_complex','fps=10,scale=540:960:flags=lanczos,split[a][b];[a]palettegen=max_colors=192[p];[b][p]paletteuse=dither=bayer:bayer_scale=4','-loop','0',str(tmp/'card.gif')])
         watermark=Image.new('RGBA',(W,H));d=ImageDraw.Draw(watermark)
         for y in (765,1125,1485):
@@ -747,7 +753,7 @@ def export(entry,source,out):
         watermark.save(tmp/'mark.png')
         with Image.open(tmp/'card.png') as im:
             Image.alpha_composite(im.convert('RGBA'),watermark).convert('RGB').resize((720,1280),Image.Resampling.LANCZOS).save(tmp/'cover.png')
-        run(['-i',str(tmp/'card.mp4'),'-i',str(tmp/'mark.png'),'-filter_complex_threads','1','-filter_complex','[0:v][1:v]overlay=0:0,scale=540:960','-t','12' if frames else '8','-an','-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart',str(tmp/'preview.mp4')])
+        run(['-i',str(tmp/'card.mp4'),'-i',str(tmp/'mark.png'),'-filter_complex_threads','1','-filter_complex','[0:v][1:v]overlay=0:0,scale=540:960','-t','12' if frames or jewel else '8','-an','-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart',str(tmp/'preview.mp4')])
         (tmp/'Read me.txt').write_text('Golden Wishes | Digital greeting card\n\nMP4: 1080 x 1920, 12 seconds, silent.\nGIF: 540 x 960, animated loop.\nPNG: 1080 x 1920, static greeting.\nShare the greeting with your loved ones. Digital product only; no physical item. Personal use, not for resale.\n',encoding='utf8')
         buyer_files=['card.mp4','card.gif','card.png','Read me.txt']
         if entry.get('interactive_html'):
@@ -789,6 +795,7 @@ def main():
             if done>=a.count:return
     print(f'Created {done}; no further unused artwork. Replenish the queue.',flush=True)
 if __name__=='__main__':main()
+
 
 
 
