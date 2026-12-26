@@ -1,6 +1,8 @@
 """Offline processing of original artwork packs; no AI inference or publishing."""
 import argparse, json, hashlib, math, random, re, shutil, subprocess, tempfile, zipfile
 from pathlib import Path
+from functools import lru_cache
+import base64, io
 from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageFilter, ImageChops
 
 W,H,FPS,SECONDS=1080,1920,24,12
@@ -320,7 +322,75 @@ def cinematic_frame(t,mode,box,style,sprites):
             d.line((x,y,x+math.cos(theta)*r,y+math.sin(theta)*r),fill=(255,230,222,alpha),width=1)
     return layer
 
-def motion_frame(t,parts,particles,sprites,anchors,style,hero_points=None,text_box=None,story=None):
+@lru_cache(maxsize=1)
+def clock_face():
+    """Ornate gold clock: separately rendered face and independently rotating hands."""
+    r=198;im=Image.new('RGBA',(2*r+24,2*r+24));d=ImageDraw.Draw(im);x=y=r+12
+    for radius,fill in [(202,(28,11,7,255)),(198,(111, 60,23,255)),(194,(249,210,119,255)),(188,(157,92,30,255)),(183,(255,229,154,255)),(178,(24,31,58,255)),(174,(8,16,35,255))]:
+        d.ellipse((x-radius,y-radius,x+radius,y+radius),fill=fill)
+    for k in range(60):
+        a=k*math.tau/60-math.pi/2
+        r1=151 if k%5==0 else 162
+        d.line((x+r1*math.cos(a),y+r1*math.sin(a),x+169*math.cos(a),y+169*math.sin(a)),fill=(247,213,135,255),width=3 if k%5==0 else 1)
+    f=design_font('Serif',29)
+    for k,roman in enumerate(('XII','I','II','III','IV','V','VI','VII','VIII','IX','X','XI')):
+        a=k*math.tau/12-math.pi/2
+        d.text((x+124*math.cos(a),y+124*math.sin(a)),roman,fill=(249,221,154,255),font=f,anchor='mm')
+    d.ellipse((x-75,y-75,x+75,y+75),outline=(115,86,45,255),width=1)
+    return im
+
+def hero_frame(t,mode,box,style,sprites,cover=False):
+    im=Image.new('RGBA',(EW,EH));d=ImageDraw.Draw(im)
+    if mode=='clock':
+        cx,cy=360,375;face=clock_face()
+        # Move from 11:59:56 to precisely 12:00, then celebrate.
+        p=1 if cover else ease(t/3.35)
+        im.alpha_composite(face,(cx-face.width//2,cy-face.height//2))
+        d=ImageDraw.Draw(im)
+        for angle,length,width in [(-.14*(1-p),90,8),(-.24*(1-p),139,5),(-math.tau*4/60*(1-p),151,2)]:
+            ang=angle-math.pi/2
+            end=(cx+length*math.cos(ang),cy+length*math.sin(ang))
+            d.line((cx,cy,*end),fill=(255,227,146,255),width=width)
+        d.ellipse((cx-10,cy-10,cx+10,cy+10),fill=(255,220,124,255),outline=(105,61,20,255),width=2)
+    elif mode=='gift':
+        # An animated lid and luminous butterflies on a separate object layer.
+        p=1 if cover else ease((t-.6)/2.6);cx,cy=360,690
+        fade=1 if cover else 1-ease((t-3.3)/1.4)
+        if fade>0:
+            d.rounded_rectangle((cx-105,cy-10,cx+105,cy+105),radius=8,fill=(24,66,104,255),outline=(255,209,111,255),width=3)
+            d.rectangle((cx-15,cy-8,cx+15,cy+105),fill=(211,139,43,255))
+            d.ellipse((cx-104,cy-12,cx+104,cy+18),fill=(255,221,133,255))
+            lift=int(125*p);shift=int(62*p)
+            d.rounded_rectangle((cx-118+shift,cy-42-lift,cx+118+shift,cy-4-lift),radius=6,fill=(26,73,113,255),outline=(255,211,116,255),width=3)
+            d.rectangle((cx-14+shift,cy-42-lift,cx+14+shift,cy-4-lift),fill=(219,153,55,255))
+            for side in [-1,1]:
+                d.ellipse((cx+shift+min(0,side*58),cy-69-lift,cx+shift+max(0,side*58),cy-39-lift),outline=(255,218,123,255),width=5)
+            im.alpha_composite(opacity(sprites[48].resize((260,260)),.7*p),(cx-130,cy-140))
+            d=ImageDraw.Draw(im)
+            for k in range(5):
+                q=max(0,p-k*.09);x=cx+(k-2)*45*q+25*math.sin(q*5+k);y=cy-28-280*q
+                w=5+17*abs(math.sin(t*11+k))
+                for side in [-1,1]:
+                    d.ellipse((x+min(0,side*w),y-15,x+max(0,side*w),y+10),fill=(255,192+9*k,75+22*k,int(240*q)))
+                d.line((x,y-9,x,y+11),fill=(88,38,16,int(255*q)),width=2)
+        im=opacity(im,fade)
+    elif mode=='letter':
+        p=1 if cover else ease((t-.5)/2.7);fade=1 if cover else 1-ease((t-3.3)/1.2)
+        if fade>0:
+            x,y=360,580;d.rounded_rectangle((x-148,y-85,x+148,y+90),radius=10,fill=(216,178,126,255),outline=(255,232,180,255),width=2)
+            d.polygon([(x-145,y-80),(x,y+32-int(130*p)),(x+145,y-80)],fill=(241,213,165,255))
+            d.rounded_rectangle((x-108,y-65-int(120*p),x+108,y+65-int(120*p)),radius=4,fill=(255,240,209,255),outline=(183,133,73,255),width=2)
+            for k in range(4):d.line((x-75,y-32-int(120*p)+14*k,x+75,y-32-int(120*p)+14*k),fill=(166,117,81,180),width=2)
+            d.polygon([(x-148,y-70),(x,y+35),(x+148,y-70),(x+148,y+90),(x-148,y+90)],fill=(222,184,134,255))
+            d.ellipse((x-19,y+14,x+19,y+52),fill=(131,19,43,255),outline=(234,110,105,255),width=2)
+        im=opacity(im,fade)
+    elif mode in ('garden','globe'):
+        # Atmosphere moves around the AI-drawn hero.
+        if not cover:
+            im=cinematic_frame(t,'petals' if mode=='garden' else 'snow',box,style,sprites)
+    return im
+
+def motion_frame(t,parts,particles,sprites,anchors,style,hero_points=None,text_box=None,story=None,hero_story=False):
     color,light,entrance,shine_mode,trail=style
     layer=Image.new('RGBA',(EW,EH))
     def protected(x,y):
@@ -347,7 +417,7 @@ def motion_frame(t,parts,particles,sprites,anchors,style,hero_points=None,text_b
         if r>2.1:sparkle(d,xx,yy,r*(.75+.35*twinkle),alpha)
         else:d.ellipse((xx-r,yy-r,xx+r,yy+r),fill=(*color,alpha))
     # Each theme has a distinct travelling effect, not a repeated bottom plume.
-    for start,side in ((.7,-1),(2.25,1),(7.0,-1),(8.4,1)):
+    for start,side in (() if hero_story and story in ('clock','gift','letter','garden','globe') else ((.7,-1),(2.25,1),(7.0,-1),(8.4,1))):
         p=(t-start)/3.0
         if not 0<p<1.18:continue
         for k in range(58):
@@ -393,7 +463,11 @@ def motion_frame(t,parts,particles,sprites,anchors,style,hero_points=None,text_b
         d.line((x-r,y-r,x+r,y+r),fill=(255,210,135,int(150*strength)),width=1)
         d.line((x-r,y+r,x+r,y-r),fill=(255,210,135,int(150*strength)),width=1)
     layer=Image.alpha_composite(layer,stars)
-    if story:layer.alpha_composite(cinematic_frame(t,story,text_box,style,sprites))
+    if story:
+        if hero_story and story in ('clock','gift','letter','garden','globe'):
+            layer.alpha_composite(hero_frame(t,story,text_box,style,sprites))
+            if story=='clock' and t>=3.35:layer.alpha_composite(cinematic_frame(t,'countdown',text_box,style,sprites))
+        else:layer.alpha_composite(cinematic_frame(t,story,text_box,style,sprites))
     # Separate title and message lines rise, fade in, and hold for reading.
     for im,mask,glow,y,start,is_title in parts:
         reveal=ease((t-start)/.85)
@@ -467,10 +541,90 @@ def render_motion(bg,entry,tmp):
     with subprocess.Popen(cmd,stdin=subprocess.PIPE) as proc:
         try:
             for i in range(FPS*SECONDS):
-                fx=motion_frame(i/FPS,parts,particles,sprites,anchors,style,hero,text_box,story)
+                fx=motion_frame(i/FPS,parts,particles,sprites,anchors,style,hero,text_box,story,entry.get('visual_style')=='story-v3')
                 proc.stdin.write(fx.tobytes())
         finally:proc.stdin.close()
         if proc.wait():raise RuntimeError('Cinematic export failed')
+
+def interactive_card(entry,bg,path):
+    """Single offline HTML: buyer edits locally, saves a recipient copy, recipient taps to reveal."""
+    buffer=io.BytesIO()
+    bg.resize((720,1280),Image.Resampling.LANCZOS).convert('RGB').save(buffer,format='JPEG',quality=88,optimize=True)
+    data={'headline':' '.join(entry['headline']),'name':'','message':entry['message'],'mode':entry['cinematic'],'recipient':False,'image':'data:image/jpeg;base64,'+base64.b64encode(buffer.getvalue()).decode('ascii')}
+    payload=json.dumps(data,ensure_ascii=True).replace('<','\\u003c').replace('>','\\u003e').replace('&','\\u0026')
+    doc=r"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Golden Wishes — A little magic for you</title><style>
+*{box-sizing:border-box}body{margin:0;background:#100e1a;color:#fff5de;font:16px system-ui,sans-serif;display:grid;place-items:center;min-height:100svh;padding:18px;gap:15px}
+main{width:min(100%,440px)}.stage{position:relative;aspect-ratio:9/16;isolation:isolate;overflow:hidden;border-radius:22px;border:1px solid #ceab62;box-shadow:0 18px 70px #0008;background:#162334}
+.art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;filter:brightness(.7) blur(3px);transition:filter 1.6s ease;animation:slow 12s ease-in-out infinite alternate}
+.open .art{filter:none}.stage:before{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#100b18e6 0%,#100b1820 58%,#100b1830);z-index:-1}
+.cover{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:34px;transition:opacity .7s}
+.openbtn{color:#fff2cf;background:#321b28d9;border:1px solid #f4ce83;border-radius:100px;padding:14px 25px;font-weight:650;font-size:1rem;cursor:pointer;box-shadow:0 0 28px #f3c56840}
+.prop{width:190px;height:160px;position:relative;filter:drop-shadow(0 0 26px #f5c55b88);transition:transform 1s}
+.gift .prop:before{content:"";position:absolute;left:17px;right:17px;top:50px;bottom:0;border-radius:8px;background:linear-gradient(90deg,#1f426a 0 43%,#c68a2d 43%,#ffdf8c 50%,#b98026 57%,#254c76 57%);border:2px solid #ffda8b}
+.gift .prop:after{content:"";position:absolute;top:27px;left:5px;right:5px;height:37px;border-radius:6px;background:linear-gradient(90deg,#102d55 0 42%,#ffd980 42% 58%,#264d73 58%);border:2px solid #ffe4a2;transition:transform 1s cubic-bezier(.16,1,.3,1)}
+.gift .prop i{position:absolute;left:43px;top:1px;width:50px;height:32px;border:5px solid #eec06c;border-radius:75% 30% 70% 25%;transform:rotate(19deg);transition:transform 1s}
+.gift .prop i:after{position:absolute;content:"";width:50px;height:32px;border:5px solid #eec06c;border-radius:30% 75% 25% 70%;left:43px;top:-5px;transform:rotate(-21deg)}
+.letter .prop{height:122px;background:linear-gradient(120deg,#e6c28c,#fff1cc);border:2px solid #ffe8b2;border-radius:7px}
+.letter .prop:before{content:"";position:absolute;inset:0;clip-path:polygon(0 0,50% 64%,100% 0);background:#c99458;transform-origin:top;transition:transform .8s}
+.letter .prop:after{content:"";position:absolute;top:53%;left:calc(50% - 15px);width:30px;height:30px;background:radial-gradient(circle,#d95d6b,#721d37);border:2px solid #ef997c;border-radius:50%;transition:opacity .5s}
+.heart .prop,.garden .prop,.globe .prop{display:grid;place-items:center;font:120px Georgia,serif;color:#ffdc98;text-shadow:0 0 25px #ffbb49}
+.globe .prop{border:2px solid #ffe8ad;border-radius:50%;width:145px;height:145px;background:radial-gradient(circle at 30% 25%,#f0f8ff44,transparent 60%);font-size:85px}
+.open .gift .prop:after,.open .gift .prop i{transform:translate(68px,-105px) rotate(24deg)}
+.open .letter .prop:before{transform:rotateX(170deg)}.open .letter .prop:after{opacity:0}
+.open .prop{transform:scale(1.15)}.open .cover{opacity:0;pointer-events:none;transition-delay:1.15s}
+.greeting{position:absolute;left:7%;right:7%;bottom:7%;text-align:center;opacity:0;transform:translateY(14px);transition:opacity .8s,transform .8s;pointer-events:none;text-shadow:0 2px 12px #000;overflow-wrap:anywhere}
+.open .greeting{opacity:1;transform:none;transition-delay:1.4s}
+h1{margin:0 0 12px;font:italic clamp(25px,7vw,42px)/1.1 Georgia,serif;color:#fbe1a0}h2{margin:0 0 10px;font:600 clamp(20px,5vw,32px) Georgia;color:#fff3d0}p{line-height:1.5}
+.spark{position:absolute;left:50%;top:48%;width:6px;height:6px;background:#ffdf91;border-radius:50%;box-shadow:0 0 12px #ffda75;opacity:0;pointer-events:none}
+.open .spark{animation:burst 1.6s ease-out both;animation-delay:var(--delay)}
+.editor{margin-top:14px;background:#211929;border:1px solid #533e4c;border-radius:14px;padding:16px;display:grid;gap:10px}
+label{font-size:13px;color:#f5dca7}input,textarea{width:100%;border:1px solid #735f70;border-radius:8px;background:#100e1a;color:#fff;padding:11px;font:inherit}
+textarea{resize:vertical}button{cursor:pointer}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #ffd88b;outline-offset:3px}.actions{display:flex;gap:8px;flex-wrap:wrap}
+.action{background:#f3d18c;color:#2c1a25;border:0;border-radius:8px;padding:11px 15px;font-weight:bold}.muted{font-size:12px;color:#c5b9c6;margin:0}
+.replay{display:none;position:absolute;top:12px;right:12px;border:1px solid #dfbc7a;border-radius:30px;padding:8px 12px;background:#1a1225cf;color:#fff5d4}.open .replay{display:block;animation:appear 2s both}
+[hidden]{display:none!important}@keyframes slow{to{transform:scale(1.06)}}@keyframes burst{0%{opacity:1;transform:translate(0,0) scale(1)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.2)}}@keyframes appear{0%,75%{opacity:0}100%{opacity:1}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01s!important;transition-duration:.01s!important;transition-delay:0s!important}}
+</style></head><body><main>
+<div class="stage" id="stage"><img class="art" id="art" alt=""><div class="cover" id="cover"><div class="prop" id="prop" aria-hidden="true"><i></i></div><button class="openbtn" id="open" type="button">Open your greeting</button></div>
+<div class="greeting" id="greeting" aria-live="polite" aria-hidden="true"><h1 id="headline"></h1><h2 id="person"></h2><p id="wish"></p></div><button class="replay" id="replay" type="button">Replay</button><div id="sparks" aria-hidden="true"></div></div>
+<section class="editor" id="editor"><label for="name">Recipient name</label><input id="name" maxlength="42" autocomplete="off" placeholder="e.g. Emma"><label for="message">Your message</label><textarea id="message" maxlength="220" rows="3"></textarea>
+<div class="actions"><button class="action" id="preview" type="button">Preview greeting</button><button class="action" id="save" type="button">Save recipient card</button></div><p class="muted">Open the saved HTML file in a browser and send that file to your loved one. No information leaves your device.</p></section>
+</main><script id="card-data" type="application/json">__CARD_DATA__</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), data=JSON.parse($('card-data').textContent), stage=$('stage');
+const mode=['gift','letter','heart','garden','globe'].includes(data.mode)?data.mode:'garden';
+stage.classList.add(mode);$('art').src=data.image;$('headline').textContent=data.headline;
+if(!['gift','letter'].includes(mode))$('prop').textContent={heart:'♡',garden:'✿',globe:'✦'}[mode];
+$('open').textContent={gift:'Open the gift',letter:'Open the letter',heart:'Reveal your wish',garden:'Discover your wish',globe:'Shake the magic'}[mode];
+for(let i=0;i<36;i++){const s=document.createElement('span');s.className='spark';let a=i*Math.PI*2/36,r=100+(i%6)*25;s.style.setProperty('--dx',Math.cos(a)*r+'px');s.style.setProperty('--dy',Math.sin(a)*r+'px');s.style.setProperty('--delay',(i%5)*.06+'s');$('sparks').append(s)}
+$('name').value=data.name;$('message').value=data.message;$('editor').hidden=!!data.recipient;
+function current(){return data.recipient?data:{...data,name:$('name').value.trim().slice(0,42),message:$('message').value.trim().slice(0,220)||data.message}}
+function populate(){const x=current();$('person').textContent=x.name;$('person').hidden=!x.name;$('wish').textContent=x.message}
+function close(){stage.classList.remove('open');$('greeting').setAttribute('aria-hidden','true');$('open').disabled=false;$('cover').removeAttribute('inert')}
+function reveal(){populate();stage.classList.add('open');$('greeting').removeAttribute('aria-hidden');$('open').disabled=true;$('cover').setAttribute('inert','')}
+$('open').addEventListener('click',reveal);$('replay').addEventListener('click',()=>{close();$('open').focus()});
+$('preview').addEventListener('click',()=>{close();requestAnimationFrame(()=>requestAnimationFrame(reveal))});
+$('name').addEventListener('input',populate);$('message').addEventListener('input',populate);
+$('save').addEventListener('click',()=>{
+ const clone=document.documentElement.cloneNode(true);
+ const x={...current(),recipient:true};
+ const json=JSON.stringify(x).replace(/[<>&]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+ clone.querySelector('#card-data').textContent=json;clone.querySelector('#editor').hidden=true;
+ clone.querySelector('#name').removeAttribute('value');clone.querySelector('#message').textContent='';
+ clone.querySelector('#person').textContent='';clone.querySelector('#wish').textContent='';
+ clone.querySelector('#stage').className='stage';clone.querySelector('#greeting').setAttribute('aria-hidden','true');clone.querySelector('#cover').removeAttribute('inert');clone.querySelector('#open').removeAttribute('disabled');
+ clone.querySelector('#art').removeAttribute('src');clone.querySelector('#sparks').replaceChildren();
+ const url=URL.createObjectURL(new Blob(['<!doctype html>\n'+clone.outerHTML],{type:'text/html'}));
+ const a=document.createElement('a');a.href=url;a.download='Golden-Wishes-for-you.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
+populate();
+</script></body></html>"""
+    path.write_text(doc.replace('__CARD_DATA__',payload),encoding='utf-8')
+
 
 def export(entry,source,out):
     ident=entry['id']
@@ -500,7 +654,12 @@ def export(entry,source,out):
             dark.putalpha(shade.resize((W,H),Image.Resampling.BICUBIC))
             bg=Image.alpha_composite(bg.convert('RGBA'),dark).convert('RGB')
         overlay=typography(entry)
-        Image.alpha_composite(bg.convert('RGBA'),overlay).convert('RGB').save(tmp/'card.png')
+        card_bg=bg.convert('RGBA')
+        if entry.get('visual_style')=='story-v3' and entry.get('cinematic')=='clock':
+            style=style_for(entry);sprites={r:sprite(r,style[1]) for r in (12,48)}
+            hero=hero_frame(8,'clock',None,style,sprites,cover=True).resize((W,H),Image.Resampling.LANCZOS)
+            card_bg=Image.alpha_composite(card_bg,hero)
+        Image.alpha_composite(card_bg,overlay).convert('RGB').save(tmp/'card.png')
         bg.save(tmp/'background.png')
         render_motion(bg,entry,tmp)
         run(['-i',str(tmp/'card.mp4'),'-filter_complex_threads','1','-filter_complex','fps=10,scale=540:960:flags=lanczos,split[a][b];[a]palettegen=max_colors=192[p];[b][p]paletteuse=dither=bayer:bayer_scale=4','-loop','0',str(tmp/'card.gif')])
@@ -512,8 +671,14 @@ def export(entry,source,out):
             Image.alpha_composite(im.convert('RGBA'),watermark).convert('RGB').resize((720,1280),Image.Resampling.LANCZOS).save(tmp/'cover.png')
         run(['-i',str(tmp/'card.mp4'),'-i',str(tmp/'mark.png'),'-filter_complex_threads','1','-filter_complex','[0:v][1:v]overlay=0:0,scale=540:960','-t','8','-an','-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart',str(tmp/'preview.mp4')])
         (tmp/'Read me.txt').write_text('Golden Wishes | Digital greeting card\n\nMP4: 1080 x 1920, 12 seconds, silent.\nGIF: 540 x 960, animated loop.\nPNG: 1080 x 1920, static greeting.\nShare the greeting with your loved ones. Digital product only; no physical item. Personal use, not for resale.\n',encoding='utf8')
+        buyer_files=['card.mp4','card.gif','card.png','Read me.txt']
+        if entry.get('interactive_html'):
+            interactive_card(entry,bg,tmp/'Open your greeting.html')
+            buyer_files.append('Open your greeting.html')
+            with (tmp/'Read me.txt').open('a',encoding='utf8') as guide:
+                guide.write('\nINTERACTIVE CARD: Extract ZIP, open Open your greeting.html in a current browser, enter name and message, preview, then Save recipient card. Send saved HTML to the recipient; they open it in a browser and tap to reveal. No internet required. Some messaging apps block HTML attachments; send as ZIP if needed. MP4/GIF/PNG are the non-editable standard versions.\n')
         with zipfile.ZipFile(tmp/'buyer.zip','w',zipfile.ZIP_DEFLATED) as z:
-            for fn in ['card.mp4','card.gif','card.png','Read me.txt']:z.write(tmp/fn,fn)
+            for fn in buyer_files:z.write(tmp/fn,fn)
         with zipfile.ZipFile(tmp/'buyer.zip') as z:
             if z.testzip():raise ValueError('Invalid buyer archive')
         probe=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-show_format','-of','json',str(tmp/'card.mp4')]))
@@ -524,6 +689,9 @@ def export(entry,source,out):
         for fn in ('background.png','mark.png'):(tmp/fn).unlink()
         files=['card.mp4','card.gif','card.png','cover.png','preview.mp4','buyer.zip','Read me.txt']
         description=entry['message']+(' A 12-second cinematic animated greeting with a staged reveal.' if entry.get('cinematic') else ' A luxury animated digital greeting.')+' Includes watermark-free MP4, GIF and PNG in a ZIP file. No physical item. Personal use only.'
+        if entry.get('interactive_html'):
+            files.append('Open your greeting.html')
+            description+=' Also includes an offline interactive HTML card: edit the recipient name and message, save a personalized HTML copy and send it to your loved one. Open in a browser and tap to reveal. The MP4/GIF/PNG are standard non-editable versions.'
         meta={'renderer_version':MOTION_VERSION,'status':'draft','title':entry['title'],'category':entry['category'],**({'price_usd':1.49} if ident.startswith('cloud-') else {'price_eur':1.5}),'description':description,'keywords':entry['keywords'],'creative_spec':entry,'source_sha256':sha(source),'sha256':{fn:sha(tmp/fn) for fn in files}}
         (tmp/'listing.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf8')
         tmp.rename(dest);print('Created:',dest,flush=True);return True
@@ -542,5 +710,6 @@ def main():
             if done>=a.count:return
     print(f'Created {done}; no further unused artwork. Replenish the queue.',flush=True)
 if __name__=='__main__':main()
+
 
 
