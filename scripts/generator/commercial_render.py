@@ -142,7 +142,7 @@ def distinct_title_parts(entry):
         d.text((x,4),line,font=message_font,anchor=anchor,fill=(255,247,234,255),stroke_width=1,stroke_fill=(35,18,23,235))
         parts.append((im,None,None,y,3.0+j*.28,False));y+=34
     # Keep tall titles on-canvas even when the message wraps to several lines.
-    offset=min(top,EH-58-y)
+    offset=min(880 if entry.get('storyboard')==3 else top,EH-58-y)
     return [(im,mask,glow,py+offset,start,is_title) for im,mask,glow,py,start,is_title in parts]
 def text_bounds(parts):
     bounds=[]
@@ -546,6 +546,77 @@ def render_motion(bg,entry,tmp):
         finally:proc.stdin.close()
         if proc.wait():raise RuntimeError('Cinematic export failed')
 
+def storyboard_frames(source):
+    """Three consecutive panels, each cropped to a portrait with no edge divider."""
+    with Image.open(source) as raw:
+        src=raw.convert('RGB')
+    w,h=src.size
+    if not 1.55<=w/h<=2.05 or w<900 or h<500:
+        raise ValueError('Storyboard must be a wide image with three portrait panels; left private for review.')
+    return [ImageOps.fit(src.crop((round(i*w/3)+4,0,round((i+1)*w/3)-4,h)),(EW,EH),Image.Resampling.LANCZOS) for i in range(3)]
+
+def storyboard_motion(frames,entry,tmp):
+    """Twelve-second storyboard: anticipation, action, climax, greeting hold."""
+    parts=title_parts(entry)
+    style=style_for(entry);color,light,*_=style
+    rng=random.Random(entry['id'])
+    sparks=[(rng.uniform(.22,.78),rng.uniform(0,1),rng.uniform(1,3),rng.uniform(0,math.tau)) for _ in range(48)]
+    # Localized animated light and mobile, flapping butterflies, not another drawn gift.
+    glow=sprite(100,light)
+    cmd=['ffmpeg','-v','error','-y','-f','rawvideo','-pixel_format','rgb24','-video_size',f'{EW}x{EH}','-framerate',str(FPS),'-i','-',
+         '-vf',f'scale={W}:{H}:flags=lanczos,format=yuv420p','-t',str(SECONDS),'-an','-c:v','libx264','-preset','fast','-crf','21','-threads','2','-movflags','+faststart',str(tmp/'card.mp4')]
+    def moving(frame,t):
+        z=1+.035*ease(t/SECONDS);cw,ch=EW/z,EH/z
+        x=(EW-cw)/2;y=(EH-ch)/2
+        return frame.transform((EW,EH),Image.Transform.EXTENT,(x,y,x+cw,y+ch),resample=Image.Resampling.BICUBIC)
+    with subprocess.Popen(cmd,stdin=subprocess.PIPE) as proc:
+        try:
+            for i in range(FPS*SECONDS):
+                t=i/FPS
+                if t<2.5:base=moving(frames[0],t)
+                elif t<3.45:base=Image.blend(moving(frames[0],t),moving(frames[1],t),ease((t-2.5)/.95))
+                elif t<5.2:base=moving(frames[1],t)
+                elif t<6.15:base=Image.blend(moving(frames[1],t),moving(frames[2],t),ease((t-5.2)/.95))
+                else:base=moving(frames[2],t)
+                fx=Image.new('RGBA',(EW,EH));d=ImageDraw.Draw(fx)
+                mode=entry.get('cinematic')
+                energy=ease((t-1.3)/2.0)*(1-.65*ease((t-7)/3))
+                if energy>0:
+                    pos=(360,620 if mode=='gift' else 410)
+                    fx.alpha_composite(opacity(glow,.65*energy),(pos[0]-100,pos[1]-100))
+                    for xx,phase,r,theta in sparks:
+                        age=(t*.36+phase)%1
+                        x=(xx-.5)*EW*(.45+age)+EW/2+22*math.sin(theta+t*1.7)
+                        y=pos[1]-age*420
+                        sparkle(d,x,y,r,int(200*energy*math.sin(math.pi*age)))
+                if mode in ('gift','garden'):
+                    for k in range(7):
+                        age=t-(3.0+k*.45)
+                        if not 0<age<4.1:continue
+                        q=age/4.1;fade=min(1,age*4,(4.1-age)*2)
+                        x=360+math.sin(q*3.1+k*1.7)*(50+155*q)
+                        y=610-430*q+24*math.sin(q*6+k)
+                        wing=7+12*abs(math.sin(age*11+k));r=10+2*(k%3)
+                        gold=(255,189,73,int(240*fade)) if k%2==0 else (95,205,255,int(240*fade))
+                        for side in (-1,1):
+                            d.ellipse((x+min(0,side*wing),y-r,x+max(0,side*wing),y+2),fill=gold)
+                            d.ellipse((x+min(0,side*wing*.67),y,x+max(0,side*wing*.67),y+r*.7),fill=gold)
+                        d.line((x,y-r*.6,x,y+r*.7),fill=(44,22,18,int(255*fade)),width=2)
+                # Hold the readable message for the last ~4 seconds. No title in opening.
+                title_index=other_index=0
+                for im,mask,glow_text,y,_,is_title in parts:
+                    if is_title:start=6.4+title_index*.4;title_index+=1
+                    else:start=7.5+other_index*.23;other_index+=1
+                    q=ease((t-start)/.75)
+                    if q<=0:continue
+                    py=y+int((1-q)*18)
+                    if glow_text is not None:fx.alpha_composite(opacity(glow_text,.7*q),(0,py))
+                    fx.alpha_composite(opacity(im,q),(0,py))
+                frame=Image.alpha_composite(base.convert('RGBA'),fx).convert('RGB')
+                proc.stdin.write(frame.tobytes())
+        finally:proc.stdin.close()
+        if proc.wait():raise RuntimeError('Storyboard video export failed')
+
 def interactive_card(entry,bg,path):
     """Single offline HTML: buyer edits locally, saves a recipient copy, recipient taps to reveal."""
     buffer=io.BytesIO()
@@ -638,8 +709,12 @@ def export(entry,source,out):
         return False
     tmp=Path(tempfile.mkdtemp(prefix='.render-',dir=out))
     try:
-        with Image.open(source) as im:
-            bg=ImageOps.fit(im.convert('RGB'),(W,H),Image.Resampling.LANCZOS)
+        frames=storyboard_frames(source) if entry.get('storyboard')==3 else None
+        if frames:
+            bg=frames[-1].resize((W,H),Image.Resampling.LANCZOS)
+        else:
+            with Image.open(source) as im:
+                bg=ImageOps.fit(im.convert('RGB'),(W,H),Image.Resampling.LANCZOS)
         if entry.get('design_profile') or entry.get('visual_style')=='rich-new-year':
             # Soft localized optical shading improves readability without a blank band.
             x={'left':.417,'right':.583}.get(entry.get('text_layout'),.5)
@@ -655,13 +730,16 @@ def export(entry,source,out):
             bg=Image.alpha_composite(bg.convert('RGBA'),dark).convert('RGB')
         overlay=typography(entry)
         card_bg=bg.convert('RGBA')
-        if entry.get('visual_style')=='story-v3' and entry.get('cinematic')=='clock':
+        if not frames and entry.get('visual_style')=='story-v3' and entry.get('cinematic')=='clock':
             style=style_for(entry);sprites={r:sprite(r,style[1]) for r in (12,48)}
             hero=hero_frame(8,'clock',None,style,sprites,cover=True).resize((W,H),Image.Resampling.LANCZOS)
             card_bg=Image.alpha_composite(card_bg,hero)
         Image.alpha_composite(card_bg,overlay).convert('RGB').save(tmp/'card.png')
         bg.save(tmp/'background.png')
-        render_motion(bg,entry,tmp)
+        if frames:
+            frames[-1]=bg.resize((EW,EH),Image.Resampling.LANCZOS)
+            storyboard_motion(frames,entry,tmp)
+        else:render_motion(bg,entry,tmp)
         run(['-i',str(tmp/'card.mp4'),'-filter_complex_threads','1','-filter_complex','fps=10,scale=540:960:flags=lanczos,split[a][b];[a]palettegen=max_colors=192[p];[b][p]paletteuse=dither=bayer:bayer_scale=4','-loop','0',str(tmp/'card.gif')])
         watermark=Image.new('RGBA',(W,H));d=ImageDraw.Draw(watermark)
         for y in (765,1125,1485):
@@ -669,7 +747,7 @@ def export(entry,source,out):
         watermark.save(tmp/'mark.png')
         with Image.open(tmp/'card.png') as im:
             Image.alpha_composite(im.convert('RGBA'),watermark).convert('RGB').resize((720,1280),Image.Resampling.LANCZOS).save(tmp/'cover.png')
-        run(['-i',str(tmp/'card.mp4'),'-i',str(tmp/'mark.png'),'-filter_complex_threads','1','-filter_complex','[0:v][1:v]overlay=0:0,scale=540:960','-t','8','-an','-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart',str(tmp/'preview.mp4')])
+        run(['-i',str(tmp/'card.mp4'),'-i',str(tmp/'mark.png'),'-filter_complex_threads','1','-filter_complex','[0:v][1:v]overlay=0:0,scale=540:960','-t','12' if frames else '8','-an','-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart',str(tmp/'preview.mp4')])
         (tmp/'Read me.txt').write_text('Golden Wishes | Digital greeting card\n\nMP4: 1080 x 1920, 12 seconds, silent.\nGIF: 540 x 960, animated loop.\nPNG: 1080 x 1920, static greeting.\nShare the greeting with your loved ones. Digital product only; no physical item. Personal use, not for resale.\n',encoding='utf8')
         buyer_files=['card.mp4','card.gif','card.png','Read me.txt']
         if entry.get('interactive_html'):
@@ -692,6 +770,7 @@ def export(entry,source,out):
         if entry.get('interactive_html'):
             files.append('Open your greeting.html')
             description+=' Also includes an offline interactive HTML card: edit the recipient name and message, save a personalized HTML copy and send it to your loved one. Open in a browser and tap to reveal. The MP4/GIF/PNG are standard non-editable versions.'
+        if frames:description+=' Three illustrated story scenes with an animated reveal and a final greeting.'
         meta={'renderer_version':MOTION_VERSION,'status':'draft','title':entry['title'],'category':entry['category'],**({'price_usd':1.49} if ident.startswith('cloud-') else {'price_eur':1.5}),'description':description,'keywords':entry['keywords'],'creative_spec':entry,'source_sha256':sha(source),'sha256':{fn:sha(tmp/fn) for fn in files}}
         (tmp/'listing.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf8')
         tmp.rename(dest);print('Created:',dest,flush=True);return True
