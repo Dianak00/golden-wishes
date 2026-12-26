@@ -107,8 +107,51 @@ function newYearRecipe(day,slot,year,month,n){
 }
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+// V3: independent hero-led art direction. The second product includes a real offline
+// interactive/personalizable HTML card, not an animation labelled interactive.
+const STORIES=[
+ ['gift','Birthday',['Happy','Birthday'],'May your dreams come true!','Magic Birthday Surprise','an exquisite magical fantasy still life, luminous open sapphire and gold gift box on a velvet table, dramatic golden light rising from inside, delicate luminous orange and blue butterflies, lush flowers floating upward, celestial teal and violet background, rich dimensional magical realism','gala',7],
+ ['letter','Love',['With All','My Love'],'You make every moment extraordinary.','A Secret Love Letter','an antique ivory love letter and red wax seal, ornate quill, scarlet roses, dripping candles and antique gold jewelry on dark garnet velvet, overhead composition, intimate luxurious romantic painting with realistic textures','poetry',3],
+ ['garden','Thank You',['Thank','You'],'Your kindness made my world a little brighter.','Enchanted Garden','a magical flower garden under a carved stone arch, abundant pink and peach roses, floating butterflies, sunbeams through mist, luminous winding pathway, fantasy storybook art with cinematic depth and lush layered details','modern',4],
+ ['heart','Anniversary',['Happy','Anniversary'],'Here’s to more beautiful memories together.','Written in the Stars','deep teal midnight sky above a quiet lake and mountains, intricate golden stars forming the outline of a large radiant heart, subtle reflections and two distant silhouettes, mystical celestial fine art, not a photo of a dining room','cinema',2],
+ ['globe','Winter Wishes',['Warm Winter','Wishes'],'May little moments bring you warmth and joy.','Snow Globe Magic','a single large crystal snow globe containing a miniature snow-covered village, golden illuminated cottages and fir trees, magical snow, out-of-focus cold midnight blue lights, exquisite collectible glass sculpture centered prominently','gala',0],
+ ['garden','Birthday',['Happy','Birthday'],'May your day bloom with beautiful surprises.','Butterfly Wishes','a magical botanical garden overflowing with vivid peonies, orchids, glowing butterflies and luminous floating petals, a grand fantasy arch with sunlit depth, warm peach and jewel tones, fine art illustration','poetry',4],
+ ['gift','Congratulations',['Congratulations'],'You deserve every wonderful thing coming your way.','A Golden Surprise','an opulent champagne gold open gift box with satin ribbons, luminous star shapes and confetti rising from inside, dark emerald velvet, detailed luxury product art and magical golden illumination','modern',7]
+];
+function storyRecipe(day,slot,year,month,date,n){
+  const cycle=n-Math.floor(Date.UTC(2026,11,27)/86400000);
+  const pick=i=>STORIES[((i%STORIES.length)+STORIES.length)%STORIES.length];
+  const seasonal=(month===12&&date>=27)||(month===1&&date<=5);
+  const special=slot===1&&seasonal;
+  let [mode,category,headline,message,concept,scene,design_profile,motion_style]=pick(cycle+ (slot===1?3:0));
+  if(special){
+    const target=month===12?year+1:year;
+    const variants=[
+      ['clock','Midnight Countdown','a deep midnight navy celestial backdrop with luminous gold, magenta and turquoise fireworks around the upper sides, tiny gold stars, sophisticated dark velvet atmosphere, leave a large uncluttered central upper area for the ornate clock that will be drawn in animation'],
+      ['globe','New Year Snow Globe','a giant crystal snow globe with a tiny illuminated winter village, evergreen trees, gold fairy lights and magical sparkling snow inside, deep sapphire velvet backdrop, a luxurious collectible sculpture'],
+      ['clock','Celestial Midnight','a deep emerald and indigo night sky with gold fireworks, intricate scattered constellations, luminous mist and jewel-toned accents, leave a large uncluttered upper central area for a clock to be drawn later']
+    ];
+    [mode,concept,scene]=variants[cycle%variants.length<0?(cycle%variants.length+variants.length):cycle%variants.length];
+    category='New Year';headline=['Happy New Year',String(target)];message='May the new year bring happiness, love and beautiful new beginnings.';design_profile='gala';motion_style=6;
+  }
+  if(slot===1&&!special&&((month===1&&date>=20)||(month===2&&date<=14))){
+    [mode,category,headline,message,concept,scene,design_profile,motion_style]=pick(cycle%2===0?1:3);
+    category='Valentine';headline=['Happy','Valentine’s Day'];message='You are my favorite part of every day.';
+  }
+  if(slot===1&&month===12&&date<=25){
+    [mode,category,headline,message,concept,scene,design_profile,motion_style]=pick(4);
+    category='Christmas';headline=['Merry','Christmas'];message='May your holidays be filled with love, warmth and wonder.';
+  }
+  const personalized=slot===2;
+  const experience=personalized?(cycle%2===0?'interactive':'personalizable'):'cinematic';
+  // The narrative subject takes priority over the old generic editorial scene.
+  const prompt=`Vertical 9:16 original premium magical greeting artwork. ${scene}. Strong central visual storytelling, rich jewel colors, cinematic lighting, tangible detail, artful composition. Keep lower quarter relatively dark but textured for readable greeting text. Fill the frame with atmosphere and details, no empty black band. NOT a restaurant, NOT a city promenade, NOT a generic luxury interior. No text, no letters, no typography, no logo, no watermark. ${mode==='clock'?'Do not draw a clock or numerals; the clock is composited separately.':''}`;
+  return {id:`cloud-${day}-${slot}-${slug(category)}`,title:`${category==='New Year'?category+' '+headline[1]:category} – ${concept}${personalized?' | Interactive Card':''}`,headline,message,category,keywords:[category.toLowerCase(),personalized?'interactive card':'cinematic card','digital greeting','animated card','GIF'],price_usd:1.49,motion_style,visual_style:'story-v3',design_profile,text_layout:design_profile==='poetry'?'left':design_profile==='modern'?'right':'center',prompt,seed:parseInt(digest(day+'|'+slot).slice(0,7),16),cinematic:mode,experience,interactive_html:personalized};
+}
+
 export function recipe(day,slot){
   const [year,month,date]=day.split('-').map(Number),n=Math.floor(Date.UTC(year,month-1,date)/86400000);
+  if(day>='2026-12-27')return storyRecipe(day,slot,year,month,date,n);
   // Prioritize the upcoming New Year from Dec 22 through Jan 1 without changing historical manifests.
   if((month===12&&date>=22)||(month===1&&date===1)||(slot===1&&month===1&&date<=5))return cinematicDirection(newYearRecipe(day,slot,year,month,n),day,slot,n);
   // Reserve one slot during the relevant seasonal window, otherwise rotate occasions.
@@ -177,5 +220,6 @@ async function cli(){
   await generateDay(root,day,Number(count),JSON.parse(input));
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)cli().catch(e=>{console.error(e.message);process.exitCode=1;});
+
 
 
