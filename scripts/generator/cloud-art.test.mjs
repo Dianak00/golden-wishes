@@ -38,7 +38,7 @@ test('maximum attempts and resume, seasonal mix, no paid fallback',async()=>{
 });
 test('New Year seasonal designs use distinct rich scenes, palettes, and typography layouts',()=>{
  const entries=[];
- for(let day=22;day<=31;day++)for(let slot=1;slot<=2;slot++)entries.push(recipe('2026-12-'+day,slot));
+ for(let day=22;day<=26;day++)for(let slot=1;slot<=2;slot++)entries.push(recipe('2026-12-'+day,slot));
  assert.ok(entries.every(p=>p.category==='New Year'&&p.visual_style==='rich-new-year'&&p.title.includes('2027')&&p.prompt.includes('no empty black band')));
  assert.equal(new Set(entries.map(p=>p.title)).size,entries.length);
  assert.equal(new Set(entries.map(p=>p.motion_style)).size,4);
@@ -49,21 +49,19 @@ test('New Year seasonal designs use distinct rich scenes, palettes, and typograp
 
 test('editorial directions rotate across seasons without a fixed typography position',()=>{
  const entries=[];
- for(let day=24;day<=31;day++)for(let slot=1;slot<=2;slot++)entries.push(recipe('2026-12-'+day,slot));
- assert.equal(new Set(entries.map(p=>p.design_profile)).size,12);
- assert.ok(entries.some(p=>p.prompt.includes('lower left')));
- assert.ok(entries.some(p=>p.prompt.includes('middle right')));
- assert.ok(entries.some(p=>p.prompt.includes('upper right')));
+ for(let day=24;day<=26;day++)for(let slot=1;slot<=2;slot++)entries.push(recipe('2026-12-'+day,slot));
+ assert.equal(new Set(entries.map(p=>p.design_profile)).size,6);
+ assert.ok(new Set(entries.map(p=>p.text_layout)).size>=2);
  assert.notEqual(recipe('2026-12-24',1).design_profile,recipe('2026-12-24',2).design_profile);
  const later=recipe('2027-03-05',2);
  assert.ok(later.design_profile);
- assert.ok(later.prompt.includes('naturally darker'));
+ assert.ok(later.prompt.includes('lower quarter'));
 });
 
 
 test('cinematic slot rotates narrative modes, keeps cost and ids, and preserves historical recipes',()=>{
  const entries=[];
- for(let i=25;i<=31;i++){
+ for(let i=25;i<=26;i++){
   const day='2026-12-'+i;
   const standard=recipe(day,1), story=recipe(day,2);
   assert.equal(standard.cinematic,undefined);
@@ -78,4 +76,20 @@ test('cinematic slot rotates narrative modes, keeps cost and ids, and preserves 
  const modes=new Set();
  for(let i=1;i<=28;i++)modes.add(recipe('2027-03-'+String(i).padStart(2,'0'),2).cinematic);
  assert.ok(modes.size>=5);
+});
+
+
+test('new daily pair: independent concepts, genuine interactive package, and no extra quota',()=>{
+ const modes=new Set(),experiences=new Set();
+ for(let i=27;i<=31;i++){
+   const d='2026-12-'+i,a=recipe(d,1),b=recipe(d,2);
+   assert.equal(a.category,'New Year');assert.equal(a.interactive_html,false);
+   assert.equal(b.interactive_html,true);assert.notEqual(a.category,b.category);
+   assert.notEqual(a.prompt,b.prompt);assert.ok(a.prompt.includes('NOT a restaurant'));
+   assert.equal(a.price_usd,1.49);assert.equal(b.price_usd,1.49);
+   modes.add(b.cinematic);experiences.add(b.experience);
+ }
+ assert.equal(modes.size,5);assert.equal(experiences.size,2);
+ assert.equal(recipe('2026-12-27',1).cinematic,'clock');
+ assert.equal(recipe('2026-12-27',2).cinematic,'gift');
 });
