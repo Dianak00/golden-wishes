@@ -1,8 +1,9 @@
 
 import React from "react";
 import { cards } from "./cards";
+import AnimatedCardMedia from "./AnimatedCardMedia.jsx";
 
-export default function LuxuryCollection() {
+export default function LuxuryCollection({ paused = false }) {
   const collectionCards = cards.filter(
     (card) => card.collection === "luxury-birthday"
   );
@@ -29,7 +30,7 @@ export default function LuxuryCollection() {
       <div className="luxury-grid">
         {collectionCards.map((card) => (
           <article className="luxury-card" key={card.id}>
-            <img src={card.img} alt={card.title} loading="lazy" />
+            <AnimatedCardMedia card={card} paused={paused} />
             <h3>{card.title}</h3>
             <span>Premium Animated Greeting</span>
           </article>

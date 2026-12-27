@@ -2,6 +2,8 @@ import Dashboard from "./admin/Dashboard.jsx";
 import React, { useState, useEffect, useMemo } from "react";
 import CardPage from "./CardPage";
 import LuxuryCollection from "./LuxuryCollection";
+import AnimatedCardMedia from "./AnimatedCardMedia.jsx";
+import { galleryVideo } from "./galleryMedia.js";
 import { createRoot } from "react-dom/client";
 import CookieConsent from "./CookieConsent";
 import PrivacyPolicy from "./PrivacyPolicy";
@@ -11,6 +13,8 @@ import {
   Menu,
   X,
   Play,
+  Maximize2,
+  Pause,
   Download,
   Gift,
   Cake,
@@ -49,6 +53,15 @@ function App() {
   const [category, setCategory] = useState("All");
   const [cardType, setCardType] = useState("all");
   const [selected, setSelected] = useState(null);
+  const [pausePreviews, setPausePreviews] = useState(() =>
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+  useEffect(() => {
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => setPausePreviews(preference.matches);
+    preference.addEventListener("change", sync);
+    return () => preference.removeEventListener("change", sync);
+  }, []);
   const [publishedCards, setPublishedCards] = useState([]);
   useEffect(() => {
     if (import.meta.env.VITE_PRODUCT_REVIEW_MODE !== "enabled") return;
@@ -364,18 +377,25 @@ function App() {
               </button>
             ))}
           </div>
+          <div className="gallery-motion-bar">
+            <button type="button" className="filter gallery-motion-toggle"
+              onClick={() => setPausePreviews(p => !p)}>
+              {pausePreviews ? <Play size={15} /> : <Pause size={15} />}
+              {pausePreviews ? "Play video previews" : "Pause video previews"}
+            </button>
+          </div>
           <div className="cards">
             {filtered.length ? (
               filtered.map((c) => (
                 <article className="card" key={c.id}>
                   <div className="card-media">
-                    <img src={c.img} alt={c.title} loading="lazy" />
+                    <AnimatedCardMedia card={c} paused={pausePreviews || Boolean(selected)} />
                     <button
-                      className="play"
-                      aria-label={`Preview ${c.title}`}
+                      className="play preview-expand"
+                      aria-label={`Open full preview of ${c.title}`}
                       onClick={() => setSelected(c)}
                     >
-                      <Play size={23} fill="currentColor" />
+                      <Maximize2 size={18} />
                     </button>
                     <span className="media-badge">
                       {c.type === "premium"
@@ -449,7 +469,7 @@ function App() {
             )}
           </div>
         </section>
-        <LuxuryCollection />
+        <LuxuryCollection paused={pausePreviews || Boolean(selected)} />
         <section className="shell promo">
           <div className="promo-gift">🎁</div>
           <div>
@@ -570,10 +590,10 @@ function App() {
               <X />
             </button>
             <div className="modal-media">
-              {((selected.type === "premium" && selected.preview) || (selected.dynamic && selected.previewMime === "video/mp4" && selected.preview)) ? (
+              {galleryVideo(selected) ? (
                 <video
                   key={selected.id}
-                  src={selected.preview}
+                  src={galleryVideo(selected)}
                   poster={selected.img}
                   controls
                   autoPlay

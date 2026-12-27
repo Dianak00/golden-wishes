@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Install','Daily','Sync','CatalogUpgrade')][string]$Mode='Install',
+    [ValidateSet('Install','Daily','Sync','CatalogUpgrade','RefreshGallery')][string]$Mode='Install',
     [string]$OutputDir="$env:USERPROFILE\GoldenWishes_Generated",
     [string]$Board='Golden Wishes'
 )
@@ -157,6 +157,19 @@ try {
         }
         Set-Content -LiteralPath (Get-DailyReceipt $day) -Value $OutputDir -Encoding UTF8
         Write-Host "Daily completed: $day. Review your new private drafts on Gumroad. No product or Pin was published."
+    } elseif($Mode -eq 'RefreshGallery'){
+        # Refresh the interface while retaining exactly the verified live products.
+        $json=node (Join-Path $PSScriptRoot 'plan-approved-sync.mjs') $Exe $OutputDir
+        if($LASTEXITCODE -ne 0){throw 'Cannot verify existing website catalog; no changes.'}
+        $plan=($json -join "`n")|ConvertFrom-Json
+        $pending=Join-Path $State 'pending-deploy.json'
+        if(Test-Path -LiteralPath $pending){
+            $p=Get-Content -LiteralPath $pending -Raw|ConvertFrom-Json
+            if(@($p.ids | Where-Object {$_ -notin $plan.current}).Count){throw 'Previous website deployment still pending; retry after it is visible.'}
+        }
+        & (Join-Path $PSScriptRoot 'publish-premium-site.ps1') -ApprovedSlugs ([string[]]@($plan.current)) -OutputDir $OutputDir
+        if($LASTEXITCODE -ne 0){throw 'Website refresh failed.'}
+        Write-Host 'Gallery refreshed. Existing catalog retained; no new products, prices or Pins changed.'
     } elseif($Mode -eq 'CatalogUpgrade'){
         # Explicit one-time maintenance. Do not add or publish any additional products.
         $json=node (Join-Path $PSScriptRoot 'plan-approved-sync.mjs') $Exe $OutputDir
