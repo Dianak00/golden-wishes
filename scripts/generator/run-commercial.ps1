@@ -33,7 +33,7 @@ if ($Schedule) {
     $installed = Join-Path $env:LOCALAPPDATA 'GoldenWishes\commercial-v1'
     New-Item -ItemType Directory -Force -Path $installed | Out-Null
     if ($PSScriptRoot -ne $installed) {
-        Copy-Item (Join-Path $PSScriptRoot 'run-commercial.ps1'),(Join-Path $PSScriptRoot 'commercial_render.py'),(Join-Path $PSScriptRoot 'jewel_motion.py'),(Join-Path $PSScriptRoot 'jewel-2027.webp') -Destination $installed -Force
+        Copy-Item (Join-Path $PSScriptRoot 'run-commercial.ps1'),(Join-Path $PSScriptRoot 'commercial_render.py'),(Join-Path $PSScriptRoot 'jewel_motion.py'),(Join-Path $PSScriptRoot 'jewel-2027.webp'),(Join-Path $PSScriptRoot 'gift_motion.py'),(Join-Path $PSScriptRoot 'gift-body.webp'),(Join-Path $PSScriptRoot 'gift-lid.webp'),(Join-Path $PSScriptRoot 'gift-butterfly.webp'),(Join-Path $PSScriptRoot 'gift-title.ttf'),(Join-Path $PSScriptRoot 'gift-font-OFL.txt') -Destination $installed -Force
     }
     $script = Join-Path $installed 'run-commercial.ps1'
     $arg = "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -Count $Count -QueueDir `"$QueueDir`" -OutputDir `"$OutputDir`""

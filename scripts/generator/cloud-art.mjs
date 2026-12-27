@@ -156,11 +156,25 @@ function storyRecipe(day,slot,year,month,date,n){
     garden:['a closed rose-covered garden gate at twilight, only a hint of warm light beyond','the same gate opens to reveal a beautiful blooming garden, a few butterflies appear','the open gate frames a lush enchanted flower garden, luminous butterflies fly toward the viewer'],
     heart:['a dark blue star-filled sky over a quiet lake, isolated scattered golden stars','golden stars begin connecting into the outline of a heart, gentle light reflects in the water','a complete radiant heart constellation glows over the lake, golden stars and soft light surround it']
   };
-  if(!personalized){
+  // The gift itself is a single photographic layered object, NOT painted into the
+  // background. A single AI request supplies an independent original setting.
+  const gift=mode==='gift';
+  const giftVariant=((cycle%5)+5)%5;
+  if(gift){
+    const settings=[
+      'moonlit enchanted garden with peach peonies, hanging brass lanterns, deep teal velvet and purple night sky',
+      'opulent Art Nouveau conservatory with blush roses, amber glass lanterns and burgundy velvet',
+      'royal winter garden with snow-dusted branches, glowing candles, silver and violet accents',
+      'emerald fairy woodland, soft sunlight through leaves, ivory blossoms, deep green silk drapery',
+      'romantic sunset terrace, coral flowers, champagne marble, ruby velvet and warm golden bokeh'
+    ];
+    prompt=`Portrait 9:16 photorealistic cinematic luxury scene: ${settings[giftVariant]}. EMPTY broad round marble pedestal or table, its top front edge at exactly 61 percent of image height, centered across 15 to 85 percent of frame width, viewed slightly from above. The whole table surface must be completely EMPTY. Keep center from x=15% to 85%, y=20% to 60% unobstructed so a single animated gift will be composited later. Flowers and decoration only at sides and behind. Lower third richly textured dark cloth for typography. No gift, no box, no lid, no butterflies, no text, no symbols, no people, no watermark. Fine photographic detail and cinematic atmosphere.`;
+    design_profile=['gala','cinema','poetry','modern','gala'][giftVariant];
+  }else if(!personalized){
     const [a,b,c]=beats[mode]||beats.gift;
     prompt=`LANDSCAPE 7:4 original luxury cinematic storyboard, exactly THREE equal-width vertical panels side-by-side, no gaps or dividers. Three sequential shots of the SAME magical scene, identical main object and camera position. LEFT PANEL: ${a}. MIDDLE PANEL: ${b}. RIGHT PANEL: ${c}. Rich magical fine-art realism, jewel tones, ornate textures, cinematic lighting, visual change in each panel. Keep lower quarter naturally darker and uncluttered for greeting added later. Straight vertical panel edges exactly at one third and two thirds. NO text, watermark, branding, labels or people. No empty black band.`;
   }
-  return {id:`cloud-${day}-${slot}-${slug(category)}`,title:`${category==='New Year'?category+' '+headline[1]:category} – ${concept}${personalized?' | Interactive Card':''}`,headline,message,category,keywords:[category.toLowerCase(),personalized?'interactive card':'cinematic card','digital greeting','animated card','GIF'],price_usd:1.49,motion_style,visual_style:'story-v3',design_profile,text_layout:design_profile==='poetry'?'left':design_profile==='modern'?'right':'center',prompt,seed:parseInt(digest(day+'|'+slot).slice(0,7),16),cinematic:mode,experience,interactive_html:personalized,...(!personalized?{storyboard:3}: {})};
+  return {id:`cloud-${day}-${slot}-${slug(category)}`,title:`${category==='New Year'?category+' '+headline[1]:category} – ${concept}${personalized?' | Interactive Card':''}`,headline,message,category,keywords:[category.toLowerCase(),personalized?'interactive card':'cinematic card','digital greeting','animated card','GIF'],price_usd:1.49,motion_style,visual_style:gift?'gift-layered-v4':personalized?'story-realistic-v4':'story-v3',design_profile,text_layout:design_profile==='poetry'?'left':design_profile==='modern'?'right':'center',prompt,seed:parseInt(digest(day+'|'+slot).slice(0,7),16),cinematic:mode,experience,interactive_html:personalized,...(gift?{gift_variant:giftVariant}:!personalized?{storyboard:3}: {})};
 }
 
 // Premium 2027 seasonal cards: one new original background per day, with a
@@ -259,7 +273,3 @@ async function cli(){
   await generateDay(root,day,Number(count),JSON.parse(input));
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)cli().catch(e=>{console.error(e.message);process.exitCode=1;});
-
-
-
-

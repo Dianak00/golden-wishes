@@ -46,7 +46,7 @@ try {
         $installed=Join-Path $state 'runner'
         New-Item -ItemType Directory -Force -Path $installed | Out-Null
         if($PSScriptRoot -ne $installed){
-            foreach($f in @('run-cloud-studio.ps1','cloud-art.mjs','connect-studio.ps1','studio-import.mjs','run-commercial.ps1','commercial_render.py','jewel_motion.py','jewel-2027.webp')){
+            foreach($f in @('run-cloud-studio.ps1','cloud-art.mjs','connect-studio.ps1','studio-import.mjs','run-commercial.ps1','commercial_render.py','jewel_motion.py','jewel-2027.webp','gift_motion.py','gift-body.webp','gift-lid.webp','gift-butterfly.webp','gift-title.ttf','gift-font-OFL.txt')){
                 Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination $installed -Force
             }
         }

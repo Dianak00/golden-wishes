@@ -464,10 +464,11 @@ def motion_frame(t,parts,particles,sprites,anchors,style,hero_points=None,text_b
         d.line((x-r,y+r,x+r,y-r),fill=(255,210,135,int(150*strength)),width=1)
     layer=Image.alpha_composite(layer,stars)
     if story:
-        if hero_story and story in ('clock','gift','letter','garden','globe'):
+        if hero_story and story=='clock':
             layer.alpha_composite(hero_frame(t,story,text_box,style,sprites))
-            if story=='clock' and t>=3.35:layer.alpha_composite(cinematic_frame(t,'countdown',text_box,style,sprites))
-        else:layer.alpha_composite(cinematic_frame(t,story,text_box,style,sprites))
+            if t>=3.35:layer.alpha_composite(cinematic_frame(t,'countdown',text_box,style,sprites))
+        elif story in ('countdown','firework','snow','dawn','petals'):
+            layer.alpha_composite(cinematic_frame(t,story,text_box,style,sprites))
     # Separate title and message lines rise, fade in, and hold for reading.
     for im,mask,glow,y,start,is_title in parts:
         reveal=ease((t-start)/.85)
@@ -589,19 +590,6 @@ def storyboard_motion(frames,entry,tmp):
                         x=(xx-.5)*EW*(.45+age)+EW/2+22*math.sin(theta+t*1.7)
                         y=pos[1]-age*420
                         sparkle(d,x,y,r,int(200*energy*math.sin(math.pi*age)))
-                if mode in ('gift','garden'):
-                    for k in range(7):
-                        age=t-(3.0+k*.45)
-                        if not 0<age<4.1:continue
-                        q=age/4.1;fade=min(1,age*4,(4.1-age)*2)
-                        x=360+math.sin(q*3.1+k*1.7)*(50+155*q)
-                        y=610-430*q+24*math.sin(q*6+k)
-                        wing=7+12*abs(math.sin(age*11+k));r=10+2*(k%3)
-                        gold=(255,189,73,int(240*fade)) if k%2==0 else (95,205,255,int(240*fade))
-                        for side in (-1,1):
-                            d.ellipse((x+min(0,side*wing),y-r,x+max(0,side*wing),y+2),fill=gold)
-                            d.ellipse((x+min(0,side*wing*.67),y,x+max(0,side*wing*.67),y+r*.7),fill=gold)
-                        d.line((x,y-r*.6,x,y+r*.7),fill=(44,22,18,int(255*fade)),width=2)
                 # Hold the readable message for the last ~4 seconds. No title in opening.
                 title_index=other_index=0
                 for im,mask,glow_text,y,_,is_title in parts:
@@ -617,40 +605,33 @@ def storyboard_motion(frames,entry,tmp):
         finally:proc.stdin.close()
         if proc.wait():raise RuntimeError('Storyboard video export failed')
 
-def interactive_card(entry,bg,path):
+def interactive_card(entry,bg,path,scene=None,opening=None):
     """Single offline HTML: buyer edits locally, saves a recipient copy, recipient taps to reveal."""
     buffer=io.BytesIO()
     bg.resize((720,1280),Image.Resampling.LANCZOS).convert('RGB').save(buffer,format='JPEG',quality=88,optimize=True)
     data={'headline':' '.join(entry['headline']),'name':'','message':entry['message'],'mode':entry['cinematic'],'recipient':False,'image':'data:image/jpeg;base64,'+base64.b64encode(buffer.getvalue()).decode('ascii')}
+    data['design']=entry.get('design_profile','gala')
+    if scene:
+        data['video']='data:video/mp4;base64,'+base64.b64encode(scene.read_bytes()).decode('ascii')
+        data['poster']='data:image/jpeg;base64,'+base64.b64encode(opening.read_bytes()).decode('ascii')
     payload=json.dumps(data,ensure_ascii=True).replace('<','\\u003c').replace('>','\\u003e').replace('&','\\u0026')
     doc=r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; media-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Golden Wishes — A little magic for you</title><style>
 *{box-sizing:border-box}body{margin:0;background:#100e1a;color:#fff5de;font:16px system-ui,sans-serif;display:grid;place-items:center;min-height:100svh;padding:18px;gap:15px}
 main{width:min(100%,440px)}.stage{position:relative;aspect-ratio:9/16;isolation:isolate;overflow:hidden;border-radius:22px;border:1px solid #ceab62;box-shadow:0 18px 70px #0008;background:#162334}
-.art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;filter:brightness(.7) blur(3px);transition:filter 1.6s ease;animation:slow 12s ease-in-out infinite alternate}
+.art,.motion{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;filter:brightness(.90);transition:filter 1.6s ease}.art{animation:slow 12s ease-in-out infinite alternate}.motion{filter:none;z-index:-2;background:#100e1a}.has-video .art{display:none}.has-video .motion{display:block}
 .open .art{filter:none}.stage:before{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#100b18e6 0%,#100b1820 58%,#100b1830);z-index:-1}
 .cover{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:34px;transition:opacity .7s}
 .openbtn{color:#fff2cf;background:#321b28d9;border:1px solid #f4ce83;border-radius:100px;padding:14px 25px;font-weight:650;font-size:1rem;cursor:pointer;box-shadow:0 0 28px #f3c56840}
-.prop{width:190px;height:160px;position:relative;filter:drop-shadow(0 0 26px #f5c55b88);transition:transform 1s}
-.gift .prop:before{content:"";position:absolute;left:17px;right:17px;top:50px;bottom:0;border-radius:8px;background:linear-gradient(90deg,#1f426a 0 43%,#c68a2d 43%,#ffdf8c 50%,#b98026 57%,#254c76 57%);border:2px solid #ffda8b}
-.gift .prop:after{content:"";position:absolute;top:27px;left:5px;right:5px;height:37px;border-radius:6px;background:linear-gradient(90deg,#102d55 0 42%,#ffd980 42% 58%,#264d73 58%);border:2px solid #ffe4a2;transition:transform 1s cubic-bezier(.16,1,.3,1)}
-.gift .prop i{position:absolute;left:43px;top:1px;width:50px;height:32px;border:5px solid #eec06c;border-radius:75% 30% 70% 25%;transform:rotate(19deg);transition:transform 1s}
-.gift .prop i:after{position:absolute;content:"";width:50px;height:32px;border:5px solid #eec06c;border-radius:30% 75% 25% 70%;left:43px;top:-5px;transform:rotate(-21deg)}
-.letter .prop{height:122px;background:linear-gradient(120deg,#e6c28c,#fff1cc);border:2px solid #ffe8b2;border-radius:7px}
-.letter .prop:before{content:"";position:absolute;inset:0;clip-path:polygon(0 0,50% 64%,100% 0);background:#c99458;transform-origin:top;transition:transform .8s}
-.letter .prop:after{content:"";position:absolute;top:53%;left:calc(50% - 15px);width:30px;height:30px;background:radial-gradient(circle,#d95d6b,#721d37);border:2px solid #ef997c;border-radius:50%;transition:opacity .5s}
-.heart .prop,.garden .prop,.globe .prop{display:grid;place-items:center;font:120px Georgia,serif;color:#ffdc98;text-shadow:0 0 25px #ffbb49}
-.globe .prop{border:2px solid #ffe8ad;border-radius:50%;width:145px;height:145px;background:radial-gradient(circle at 30% 25%,#f0f8ff44,transparent 60%);font-size:85px}
-.open .gift .prop:after,.open .gift .prop i{transform:translate(68px,-105px) rotate(24deg)}
-.open .letter .prop:before{transform:rotateX(170deg)}.open .letter .prop:after{opacity:0}
-.open .prop{transform:scale(1.15)}.open .cover{opacity:0;pointer-events:none;transition-delay:1.15s}
+.cover{place-content:end center;padding-bottom:10%}.open .cover{opacity:0;pointer-events:none}
+.has-video.stage:before{background:linear-gradient(0deg,#100b18a0 0%,transparent 40%)}
 .greeting{position:absolute;left:7%;right:7%;bottom:7%;text-align:center;opacity:0;transform:translateY(14px);transition:opacity .8s,transform .8s;pointer-events:none;text-shadow:0 2px 12px #000;overflow-wrap:anywhere}
-.open .greeting{opacity:1;transform:none;transition-delay:1.4s}
+.show-greeting .greeting{opacity:1;transform:none}.greeting{text-shadow:0 2px 15px #000,0 0 22px #a46a3455}.greeting p{margin:9px 0}.modern h1,.cinema h1{font-family:system-ui,sans-serif;font-style:normal;letter-spacing:.08em;text-transform:uppercase}.poetry .greeting{text-align:left}.modern .greeting{text-align:right}
 h1{margin:0 0 12px;font:italic clamp(25px,7vw,42px)/1.1 Georgia,serif;color:#fbe1a0}h2{margin:0 0 10px;font:600 clamp(20px,5vw,32px) Georgia;color:#fff3d0}p{line-height:1.5}
 .spark{position:absolute;left:50%;top:48%;width:6px;height:6px;background:#ffdf91;border-radius:50%;box-shadow:0 0 12px #ffda75;opacity:0;pointer-events:none}
-.open .spark{animation:burst 1.6s ease-out both;animation-delay:var(--delay)}
+.open:not(.has-video) .spark{animation:burst 1.6s ease-out both;animation-delay:var(--delay)}
 .editor{margin-top:14px;background:#211929;border:1px solid #533e4c;border-radius:14px;padding:16px;display:grid;gap:10px}
 label{font-size:13px;color:#f5dca7}input,textarea{width:100%;border:1px solid #735f70;border-radius:8px;background:#100e1a;color:#fff;padding:11px;font:inherit}
 textarea{resize:vertical}button{cursor:pointer}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #ffd88b;outline-offset:3px}.actions{display:flex;gap:8px;flex-wrap:wrap}
@@ -659,7 +640,7 @@ textarea{resize:vertical}button{cursor:pointer}button:focus-visible,input:focus-
 [hidden]{display:none!important}@keyframes slow{to{transform:scale(1.06)}}@keyframes burst{0%{opacity:1;transform:translate(0,0) scale(1)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.2)}}@keyframes appear{0%,75%{opacity:0}100%{opacity:1}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01s!important;transition-duration:.01s!important;transition-delay:0s!important}}
 </style></head><body><main>
-<div class="stage" id="stage"><img class="art" id="art" alt=""><div class="cover" id="cover"><div class="prop" id="prop" aria-hidden="true"><i></i></div><button class="openbtn" id="open" type="button">Open your greeting</button></div>
+<div class="stage" id="stage"><img class="art" id="art" alt=""><video class="motion" id="motion" muted playsinline preload="metadata" hidden aria-hidden="true"></video><div class="cover" id="cover"><button class="openbtn" id="open" type="button">Open your greeting</button></div>
 <div class="greeting" id="greeting" aria-live="polite" aria-hidden="true"><h1 id="headline"></h1><h2 id="person"></h2><p id="wish"></p></div><button class="replay" id="replay" type="button">Replay</button><div id="sparks" aria-hidden="true"></div></div>
 <section class="editor" id="editor"><label for="name">Recipient name</label><input id="name" maxlength="42" autocomplete="off" placeholder="e.g. Emma"><label for="message">Your message</label><textarea id="message" maxlength="220" rows="3"></textarea>
 <div class="actions"><button class="action" id="preview" type="button">Preview greeting</button><button class="action" id="save" type="button">Save recipient card</button></div><p class="muted">Open the saved HTML file in a browser and send that file to your loved one. No information leaves your device.</p></section>
@@ -668,15 +649,18 @@ textarea{resize:vertical}button{cursor:pointer}button:focus-visible,input:focus-
 'use strict';
 const $=id=>document.getElementById(id), data=JSON.parse($('card-data').textContent), stage=$('stage');
 const mode=['gift','letter','heart','garden','globe'].includes(data.mode)?data.mode:'garden';
-stage.classList.add(mode);$('art').src=data.image;$('headline').textContent=data.headline;
-if(!['gift','letter'].includes(mode))$('prop').textContent={heart:'♡',garden:'✿',globe:'✦'}[mode];
-$('open').textContent={gift:'Open the gift',letter:'Open the letter',heart:'Reveal your wish',garden:'Discover your wish',globe:'Shake the magic'}[mode];
+stage.classList.add(mode);if(['gala','cinema','poetry','modern'].includes(data.design))stage.classList.add(data.design);
+$('art').src=data.image;$('headline').textContent=data.headline;
+const motion=$('motion');
+if(data.video){stage.classList.add('has-video');motion.hidden=false;motion.src=data.video;motion.poster=data.poster;$('open').textContent='Open the gift'}else{$('open').textContent='Reveal your greeting'}
+function showGreeting(){stage.classList.add('show-greeting');$('greeting').removeAttribute('aria-hidden')}
+motion.addEventListener('timeupdate',()=>{if(motion.currentTime>=6.5&&stage.classList.contains('open'))showGreeting()});motion.addEventListener('ended',()=>{if(stage.classList.contains('open'))showGreeting()});
 for(let i=0;i<36;i++){const s=document.createElement('span');s.className='spark';let a=i*Math.PI*2/36,r=100+(i%6)*25;s.style.setProperty('--dx',Math.cos(a)*r+'px');s.style.setProperty('--dy',Math.sin(a)*r+'px');s.style.setProperty('--delay',(i%5)*.06+'s');$('sparks').append(s)}
 $('name').value=data.name;$('message').value=data.message;$('editor').hidden=!!data.recipient;
 function current(){return data.recipient?data:{...data,name:$('name').value.trim().slice(0,42),message:$('message').value.trim().slice(0,220)||data.message}}
 function populate(){const x=current();$('person').textContent=x.name;$('person').hidden=!x.name;$('wish').textContent=x.message}
-function close(){stage.classList.remove('open');$('greeting').setAttribute('aria-hidden','true');$('open').disabled=false;$('cover').removeAttribute('inert')}
-function reveal(){populate();stage.classList.add('open');$('greeting').removeAttribute('aria-hidden');$('open').disabled=true;$('cover').setAttribute('inert','')}
+function close(){stage.classList.remove('open','show-greeting');if(data.video){motion.pause();try{motion.currentTime=0}catch(e){}};$('greeting').setAttribute('aria-hidden','true');$('open').disabled=false;$('cover').removeAttribute('inert')}
+function reveal(){populate();stage.classList.add('open');$('open').disabled=true;$('cover').setAttribute('inert','');if(data.video){if(matchMedia('(prefers-reduced-motion: reduce)').matches){motion.currentTime=11.8;showGreeting()}else{motion.play().catch(()=>{showGreeting()})}}else{showGreeting()}}
 $('open').addEventListener('click',reveal);$('replay').addEventListener('click',()=>{close();$('open').focus()});
 $('preview').addEventListener('click',()=>{close();requestAnimationFrame(()=>requestAnimationFrame(reveal))});
 $('name').addEventListener('input',populate);$('message').addEventListener('input',populate);
@@ -688,7 +672,7 @@ $('save').addEventListener('click',()=>{
  clone.querySelector('#name').removeAttribute('value');clone.querySelector('#message').textContent='';
  clone.querySelector('#person').textContent='';clone.querySelector('#wish').textContent='';
  clone.querySelector('#stage').className='stage';clone.querySelector('#greeting').setAttribute('aria-hidden','true');clone.querySelector('#cover').removeAttribute('inert');clone.querySelector('#open').removeAttribute('disabled');
- clone.querySelector('#art').removeAttribute('src');clone.querySelector('#sparks').replaceChildren();
+ clone.querySelector('#art').removeAttribute('src');clone.querySelector('#motion').removeAttribute('src');clone.querySelector('#motion').removeAttribute('poster');clone.querySelector('#motion').hidden=true;clone.querySelector('#sparks').replaceChildren();
  const url=URL.createObjectURL(new Blob(['<!doctype html>\n'+clone.outerHTML],{type:'text/html'}));
  const a=document.createElement('a');a.href=url;a.download='Golden-Wishes-for-you.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
@@ -710,6 +694,7 @@ def export(entry,source,out):
     tmp=Path(tempfile.mkdtemp(prefix='.render-',dir=out))
     try:
         jewel=entry.get('visual_style')=='jewel-new-year'
+        layered=entry.get('visual_style')=='gift-layered-v4'
         frames=storyboard_frames(source) if entry.get('storyboard')==3 else None
         if frames:
             bg=frames[-1].resize((W,H),Image.Resampling.LANCZOS)
@@ -729,7 +714,11 @@ def export(entry,source,out):
             dark=Image.new('RGBA',(W,H),(16,10,18,0))
             dark.putalpha(shade.resize((W,H),Image.Resampling.BICUBIC))
             bg=Image.alpha_composite(bg.convert('RGBA'),dark).convert('RGB')
-        if jewel:
+        if layered:
+            from gift_motion import render as render_gift
+            render_gift(bg,entry,tmp,title_parts(entry),SECONDS,FPS)
+            bg.save(tmp/'background.png')
+        elif jewel:
             from jewel_motion import render as render_jewel
             render_jewel(bg,entry,tmp,SECONDS,FPS)
             bg.save(tmp/'background.png')
@@ -753,11 +742,11 @@ def export(entry,source,out):
         watermark.save(tmp/'mark.png')
         with Image.open(tmp/'card.png') as im:
             Image.alpha_composite(im.convert('RGBA'),watermark).convert('RGB').resize((720,1280),Image.Resampling.LANCZOS).save(tmp/'cover.png')
-        run(['-i',str(tmp/'card.mp4'),'-i',str(tmp/'mark.png'),'-filter_complex_threads','1','-filter_complex','[0:v][1:v]overlay=0:0,scale=540:960','-t','12' if frames or jewel else '8','-an','-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart',str(tmp/'preview.mp4')])
+        run(['-i',str(tmp/'card.mp4'),'-i',str(tmp/'mark.png'),'-filter_complex_threads','1','-filter_complex','[0:v][1:v]overlay=0:0,scale=540:960','-t','12' if frames or jewel or layered or entry.get('interactive_html') else '8','-an','-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart',str(tmp/'preview.mp4')])
         (tmp/'Read me.txt').write_text('Golden Wishes | Digital greeting card\n\nMP4: 1080 x 1920, 12 seconds, silent.\nGIF: 540 x 960, animated loop.\nPNG: 1080 x 1920, static greeting.\nShare the greeting with your loved ones. Digital product only; no physical item. Personal use, not for resale.\n',encoding='utf8')
         buyer_files=['card.mp4','card.gif','card.png','Read me.txt']
         if entry.get('interactive_html'):
-            interactive_card(entry,bg,tmp/'Open your greeting.html')
+            interactive_card(entry,bg,tmp/'Open your greeting.html',tmp/'scene.mp4' if layered else None,tmp/'opening.jpg' if layered else None)
             buyer_files.append('Open your greeting.html')
             with (tmp/'Read me.txt').open('a',encoding='utf8') as guide:
                 guide.write('\nINTERACTIVE CARD: Extract ZIP, open Open your greeting.html in a current browser, enter name and message, preview, then Save recipient card. Send saved HTML to the recipient; they open it in a browser and tap to reveal. No internet required. Some messaging apps block HTML attachments; send as ZIP if needed. MP4/GIF/PNG are the non-editable standard versions.\n')
@@ -770,12 +759,14 @@ def export(entry,source,out):
         if (stream['width'],stream['height'])!=(W,H) or abs(float(probe['format']['duration'])-SECONDS)>.2:raise ValueError('Invalid video export')
         with Image.open(tmp/'card.gif') as im:
             if im.size!=(540,960) or im.n_frames<2:raise ValueError('Invalid GIF')
-        for fn in ('background.png','mark.png'):(tmp/fn).unlink()
+        for fn in ('background.png','mark.png','scene.mp4','opening.jpg'):
+            if (tmp/fn).exists():(tmp/fn).unlink()
         files=['card.mp4','card.gif','card.png','cover.png','preview.mp4','buyer.zip','Read me.txt']
         description=entry['message']+(' A 12-second cinematic animated greeting with a staged reveal.' if entry.get('cinematic') else ' A luxury animated digital greeting.')+' Includes watermark-free MP4, GIF and PNG in a ZIP file. No physical item. Personal use only.'
         if entry.get('interactive_html'):
             files.append('Open your greeting.html')
             description+=' Also includes an offline interactive HTML card: edit the recipient name and message, save a personalized HTML copy and send it to your loved one. Open in a browser and tap to reveal. The MP4/GIF/PNG are standard non-editable versions.'
+        if layered:description+=' The same photographic gift box opens continuously and realistic butterfly sprites fly out.'
         if frames:description+=' Three illustrated story scenes with an animated reveal and a final greeting.'
         meta={'renderer_version':MOTION_VERSION,'status':'draft','title':entry['title'],'category':entry['category'],**({'price_usd':1.49} if ident.startswith('cloud-') else {'price_eur':1.5}),'description':description,'keywords':entry['keywords'],'creative_spec':entry,'source_sha256':sha(source),'sha256':{fn:sha(tmp/fn) for fn in files}}
         (tmp/'listing.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf8')
@@ -795,7 +786,3 @@ def main():
             if done>=a.count:return
     print(f'Created {done}; no further unused artwork. Replenish the queue.',flush=True)
 if __name__=='__main__':main()
-
-
-
-
