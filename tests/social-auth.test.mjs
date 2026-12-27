@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {parseDesktopClient,authorizationUrl,parseCallback,identifyYouTube,identifyInstagram,pkce} from '../scripts/generator/social-auth.mjs';
+import {parseDesktopClient,authorizationUrl,parseCallback,identifyYouTube,identifyInstagram,pkce,assertExpectedYouTube} from '../scripts/generator/social-auth.mjs';
 test('desktop client only and fixed OAuth destination',()=>{
   const c=parseDesktopClient({installed:{client_id:'mock.apps.googleusercontent.com',client_secret:'secret'}});
   const u=new URL(authorizationUrl(c,'http://127.0.0.1:1234/oauth2callback','abc','verifier'));
@@ -56,4 +56,12 @@ test('distinguishes zero, unknown response and ambiguous channels without saving
   await assert.rejects(()=>identifyYouTube('mock',response({unexpected:'PRIVATE_MARKER'})),e=>/unexpected channel-list/.test(e.message)&&!e.message.includes('PRIVATE_MARKER'));
   const c={id:'UC'+'a'.repeat(22),snippet:{title:'Golden Wishes'}};
   await assert.rejects(()=>identifyYouTube('mock',response({items:[c],pageInfo:{totalResults:2}})),/multiple or paginated channels.*Golden Wishes/);
+});
+
+test('exact expected YouTube channel ID is mandatory and wrong account is refused',()=>{
+  const good='UC'+'a'.repeat(22),bad='UC'+'b'.repeat(22);
+  const account={id:good,title:'Golden Wishes'};
+  assert.equal(assertExpectedYouTube(account,good),account);
+  assert.throws(()=>assertExpectedYouTube(account,bad),/Wrong YouTube channel/);
+  assert.throws(()=>assertExpectedYouTube(account,''),/exact Golden Wishes channel ID/);
 });

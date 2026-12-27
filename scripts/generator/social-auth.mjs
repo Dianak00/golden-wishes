@@ -70,7 +70,12 @@ export async function identifyInstagram(token,version,username,fetcher=fetch){
   must(/^\d+$/.test(id)&&typeof d.username==='string'&&d.username.toLowerCase()===username.toLowerCase(),'Instagram account mismatch. No credentials saved.');
   return {id,username:d.username};
 }
-async function authorize(client){
+export function assertExpectedYouTube(account,expectedId){
+  must(typeof expectedId==='string'&&/^UC[A-Za-z0-9_-]{22}$/.test(expectedId),'Enter the exact Golden Wishes channel ID from YouTube advanced settings.');
+  must(account?.id===expectedId,'Wrong YouTube channel. Expected '+expectedId+', Google returned '+(account?.id||'unknown')+'. Nothing saved.');
+  return account;
+}
+async function authorize(client,expectedId){
   must(process.platform==='win32','This connection wizard is designed for Windows.');
   const state=random(),verifier=random();
   let resolveCode,rejectCode;
@@ -94,7 +99,7 @@ async function authorize(client){
     must(typeof response.refresh_token==='string'&&typeof response.access_token==='string','Google did not issue an offline refresh token.');
     const granted=new Set(String(response.scope||'').split(' '));
     must(scopes.every(s=>granted.has(s)),'Required YouTube read and upload permissions not granted.');
-    const account=await identifyYouTube(response.access_token);
+    const account=assertExpectedYouTube(await identifyYouTube(response.access_token),expectedId);
     return {provider:'youtube',account,client,refresh_token:response.refresh_token};
   }finally{clearTimeout(timer);server.close();server.closeAllConnections?.();}
 }
@@ -106,7 +111,9 @@ async function main(){
   const mode=process.argv[2];
   if(mode==='youtube'){
     const data=JSON.parse((await readFile(process.argv[3],'utf8')).replace(/^\uFEFF/,''));
-    console.log(JSON.stringify(await authorize(parseDesktopClient(data))));
+    const expectedId=process.argv[4];
+    must(typeof expectedId==='string'&&/^UC[A-Za-z0-9_-]{22}$/.test(expectedId),'Valid expected Golden Wishes channel ID required.');
+    console.log(JSON.stringify(await authorize(parseDesktopClient(data),expectedId)));
   }else if(mode==='instagram'){
     const {token,version,username}=await stdin();
     const account=await identifyInstagram(token,version,username);
