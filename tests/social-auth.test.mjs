@@ -48,3 +48,12 @@ test('Google errors expose only allowlisted reasons and stage, not provider mess
     return true;
   });
 });
+
+test('distinguishes zero, unknown response and ambiguous channels without saving',async()=>{
+  const response=d=>async()=>new Response(JSON.stringify(d));
+  await assert.rejects(()=>identifyYouTube('mock',response({items:[]})),/0 owned channels/);
+  await assert.rejects(()=>identifyYouTube('mock',response({pageInfo:{totalResults:0}})),/0 owned channels/);
+  await assert.rejects(()=>identifyYouTube('mock',response({unexpected:'PRIVATE_MARKER'})),e=>/unexpected channel-list/.test(e.message)&&!e.message.includes('PRIVATE_MARKER'));
+  const c={id:'UC'+'a'.repeat(22),snippet:{title:'Golden Wishes'}};
+  await assert.rejects(()=>identifyYouTube('mock',response({items:[c],pageInfo:{totalResults:2}})),/multiple or paginated channels.*Golden Wishes/);
+});

@@ -47,9 +47,18 @@ async function jsonRequest(url,options={},fetcher=fetch){
 }
 export async function identifyYouTube(token,fetcher=fetch){
   const d=await jsonRequest('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true&maxResults=50',{headers:{Authorization:'Bearer '+token}},fetcher);
-  must(Array.isArray(d.items)&&d.items.length===1&&!d.nextPageToken,'Select exactly one Golden Wishes channel during Google authorization.');
-  const c=d.items[0];
-  must(typeof c.id==='string'&&/^UC[A-Za-z0-9_-]{22}$/.test(c.id)&&typeof c.snippet?.title==='string','Invalid channel result.');
+  const items=Array.isArray(d?.items)?d.items:(d?.pageInfo?.totalResults===0?[]:null);
+  must(items!==null,'YouTube returned an unexpected channel-list response (no items array). Nothing saved.');
+  const valid=c=>typeof c?.id==='string'&&/^UC[A-Za-z0-9_-]{22}$/.test(c.id)&&typeof c.snippet?.title==='string';
+  if(items.length===0){
+    throw new Error('YouTube API returned 0 owned channels for this login. Use the Google account that owns Golden Wishes (not a delegated Studio user) and select the channel during consent. Nothing saved.');
+  }
+  if(items.length!==1||d.nextPageToken||Number(d.pageInfo?.totalResults)>1){
+    const summary=items.filter(valid).slice(0,10).map(c=>c.id+' | '+c.snippet.title.replace(/[\\p{Cc}\\p{Cf}]/gu,' ').slice(0,120)).join('; ');
+    throw new Error('YouTube returned multiple or paginated channels (first page: '+items.length+'). Select exactly one Golden Wishes channel during authorization. '+(summary?'Channels: '+summary+'. ':'')+'Nothing saved.');
+  }
+  const c=items[0];
+  must(valid(c),'Invalid channel result.');
   return {id:c.id,title:c.snippet.title};
 }
 export async function identifyInstagram(token,version,username,fetcher=fetch){
