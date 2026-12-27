@@ -142,6 +142,11 @@ function storyRecipe(day,slot,year,month,date,n){
     [mode,category,headline,message,concept,scene,design_profile,motion_style]=pick(4);
     category='Christmas';headline=['Merry','Christmas'];message='May your holidays be filled with love, warmth and wonder.';
   }
+  // On the next daily run, evaluate the new magic-gift concept rather than repeat the rejected layered box.
+  if(day==='2026-12-28'&&slot===2){
+    [mode,category,headline,message,concept,scene,design_profile,motion_style]=pick(0);
+    concept='Stardust Birthday';
+  }
   const personalized=slot===2;
   const experience=personalized?(cycle%2===0?'interactive':'personalizable'):'cinematic';
   // The narrative subject takes priority over the old generic editorial scene.
@@ -156,25 +161,25 @@ function storyRecipe(day,slot,year,month,date,n){
     garden:['a closed rose-covered garden gate at twilight, only a hint of warm light beyond','the same gate opens to reveal a beautiful blooming garden, a few butterflies appear','the open gate frames a lush enchanted flower garden, luminous butterflies fly toward the viewer'],
     heart:['a dark blue star-filled sky over a quiet lake, isolated scattered golden stars','golden stars begin connecting into the outline of a heart, gentle light reflects in the water','a complete radiant heart constellation glows over the lake, golden stars and soft light surround it']
   };
-  // The gift itself is a single photographic layered object, NOT painted into the
-  // background. A single AI request supplies an independent original setting.
+  // The complete proportional gift is rendered by the artwork model; animation
+  // adds only light and particles. Never composite a separately generated lid.
   const gift=mode==='gift';
   const giftVariant=((cycle%5)+5)%5;
   if(gift){
     const settings=[
-      'moonlit enchanted garden with peach peonies, hanging brass lanterns, deep teal velvet and purple night sky',
-      'opulent Art Nouveau conservatory with blush roses, amber glass lanterns and burgundy velvet',
-      'royal winter garden with snow-dusted branches, glowing candles, silver and violet accents',
-      'emerald fairy woodland, soft sunlight through leaves, ivory blossoms, deep green silk drapery',
-      'romantic sunset terrace, coral flowers, champagne marble, ruby velvet and warm golden bokeh'
+      'midnight teal velvet gift with brushed champagne-gold satin ribbon; midnight blue studio with pools of golden bokeh and glossy reflection',
+      'deep midnight teal matte gift box with champagne gold silk ribbon, reflected on dark polished stone, warm golden candle bokeh',
+      'warm blush pink satin gift tied with rose-gold ribbon, dark mulberry silk and warm delicate fairy lights',
+      'deep violet gift box with silver satin bow on obsidian mirror, violet and silver jewel-like out-of-focus lights',
+      'emerald forest-green gift wrapped with pale gold ribbon, black velvet stage with scattered amber fairy lights'
     ];
-    prompt=`Portrait 9:16 photorealistic cinematic luxury scene: ${settings[giftVariant]}. EMPTY broad round marble pedestal or table, its top front edge at exactly 61 percent of image height, centered across 15 to 85 percent of frame width, viewed slightly from above. The whole table surface must be completely EMPTY. Keep center from x=15% to 85%, y=20% to 60% unobstructed so a single animated gift will be composited later. Flowers and decoration only at sides and behind. Lower third richly textured dark cloth for typography. No gift, no box, no lid, no butterflies, no text, no symbols, no people, no watermark. Fine photographic detail and cinematic atmosphere.`;
+    prompt=`Original luxury cinematic portrait 9:16 photographic greeting artwork. ONE complete realistic, perfectly proportioned closed square gift box, with its matching fitted lid, intact ribbon and bow, ${settings[giftVariant]}. Place exactly at x=50%, the BOW near y=63%, bottom of box near y=80%, width about 33% of frame. High-end macro product photography, realistic textures, controlled depth of field, subtle golden reflections and fine dust near base. Upper two thirds deep richly colored shadow with scattered small bokeh only at edges, open central space for animated magic light and typography added later. No second object, no loose lid, no other gift, no butterflies, no huge light fountain already painted, no text, no watermark, no people. Entire composition photorealistic, no illustration or cartoon.`;
     design_profile=['gala','cinema','poetry','modern','gala'][giftVariant];
   }else if(!personalized){
     const [a,b,c]=beats[mode]||beats.gift;
     prompt=`LANDSCAPE 7:4 original luxury cinematic storyboard, exactly THREE equal-width vertical panels side-by-side, no gaps or dividers. Three sequential shots of the SAME magical scene, identical main object and camera position. LEFT PANEL: ${a}. MIDDLE PANEL: ${b}. RIGHT PANEL: ${c}. Rich magical fine-art realism, jewel tones, ornate textures, cinematic lighting, visual change in each panel. Keep lower quarter naturally darker and uncluttered for greeting added later. Straight vertical panel edges exactly at one third and two thirds. NO text, watermark, branding, labels or people. No empty black band.`;
   }
-  return {id:`cloud-${day}-${slot}-${slug(category)}`,title:`${category==='New Year'?category+' '+headline[1]:category} – ${concept}${personalized?' | Interactive Card':''}`,headline,message,category,keywords:[category.toLowerCase(),personalized?'interactive card':'cinematic card','digital greeting','animated card','GIF'],price_usd:1.49,motion_style,visual_style:gift?'gift-layered-v4':personalized?'story-realistic-v4':'story-v3',design_profile,text_layout:design_profile==='poetry'?'left':design_profile==='modern'?'right':'center',prompt,seed:parseInt(digest(day+'|'+slot).slice(0,7),16),cinematic:mode,experience,interactive_html:personalized,...(gift?{gift_variant:giftVariant}:!personalized?{storyboard:3}: {})};
+  return {id:`cloud-${day}-${slot}-${slug(category)}`,title:`${category==='New Year'?category+' '+headline[1]:category} – ${concept}${personalized?' | Interactive Card':''}`,headline,message,category,keywords:[category.toLowerCase(),personalized?'interactive card':'cinematic card','digital greeting','animated card','GIF'],price_usd:1.49,motion_style,visual_style:gift?'gift-stardust-v5':personalized?'story-realistic-v4':'story-v3',design_profile,text_layout:design_profile==='poetry'?'left':design_profile==='modern'?'right':'center',prompt,seed:parseInt(digest(day+'|'+slot).slice(0,7),16),cinematic:mode,experience,interactive_html:personalized,...(gift?{gift_variant:giftVariant}:!personalized?{storyboard:3}: {})};
 }
 
 // Premium 2027 seasonal cards: one new original background per day, with a

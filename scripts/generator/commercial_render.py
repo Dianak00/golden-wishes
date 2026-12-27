@@ -611,6 +611,7 @@ def interactive_card(entry,bg,path,scene=None,opening=None):
     bg.resize((720,1280),Image.Resampling.LANCZOS).convert('RGB').save(buffer,format='JPEG',quality=88,optimize=True)
     data={'headline':' '.join(entry['headline']),'name':'','message':entry['message'],'mode':entry['cinematic'],'recipient':False,'image':'data:image/jpeg;base64,'+base64.b64encode(buffer.getvalue()).decode('ascii')}
     data['design']=entry.get('design_profile','gala')
+    data['visual_style']=entry.get('visual_style','')
     if scene:
         data['video']='data:video/mp4;base64,'+base64.b64encode(scene.read_bytes()).decode('ascii')
         data['poster']='data:image/jpeg;base64,'+base64.b64encode(opening.read_bytes()).decode('ascii')
@@ -628,7 +629,7 @@ main{width:min(100%,440px)}.stage{position:relative;aspect-ratio:9/16;isolation:
 .cover{place-content:end center;padding-bottom:10%}.open .cover{opacity:0;pointer-events:none}
 .has-video.stage:before{background:linear-gradient(0deg,#100b18a0 0%,transparent 40%)}
 .greeting{position:absolute;left:7%;right:7%;bottom:7%;text-align:center;opacity:0;transform:translateY(14px);transition:opacity .8s,transform .8s;pointer-events:none;text-shadow:0 2px 12px #000;overflow-wrap:anywhere}
-.show-greeting .greeting{opacity:1;transform:none}.greeting{text-shadow:0 2px 15px #000,0 0 22px #a46a3455}.greeting p{margin:9px 0}.modern h1,.cinema h1{font-family:system-ui,sans-serif;font-style:normal;letter-spacing:.08em;text-transform:uppercase}.poetry .greeting{text-align:left}.modern .greeting{text-align:right}
+.magic-v5 .greeting{top:11%;bottom:auto;text-align:center!important}.magic-v5 h1{font:italic clamp(28px,8vw,46px)/1.08 Georgia,serif;letter-spacing:normal;text-transform:none;color:#ffe3a2}.show-greeting .greeting{opacity:1;transform:none}.greeting{text-shadow:0 2px 15px #000,0 0 22px #a46a3455}.greeting p{margin:9px 0}.modern h1,.cinema h1{font-family:system-ui,sans-serif;font-style:normal;letter-spacing:.08em;text-transform:uppercase}.poetry .greeting{text-align:left}.modern .greeting{text-align:right}
 h1{margin:0 0 12px;font:italic clamp(25px,7vw,42px)/1.1 Georgia,serif;color:#fbe1a0}h2{margin:0 0 10px;font:600 clamp(20px,5vw,32px) Georgia;color:#fff3d0}p{line-height:1.5}
 .spark{position:absolute;left:50%;top:48%;width:6px;height:6px;background:#ffdf91;border-radius:50%;box-shadow:0 0 12px #ffda75;opacity:0;pointer-events:none}
 .open:not(.has-video) .spark{animation:burst 1.6s ease-out both;animation-delay:var(--delay)}
@@ -649,10 +650,10 @@ textarea{resize:vertical}button{cursor:pointer}button:focus-visible,input:focus-
 'use strict';
 const $=id=>document.getElementById(id), data=JSON.parse($('card-data').textContent), stage=$('stage');
 const mode=['gift','letter','heart','garden','globe'].includes(data.mode)?data.mode:'garden';
-stage.classList.add(mode);if(['gala','cinema','poetry','modern'].includes(data.design))stage.classList.add(data.design);
+stage.classList.add(mode);if(data.visual_style==='gift-stardust-v5')stage.classList.add('magic-v5');if(['gala','cinema','poetry','modern'].includes(data.design))stage.classList.add(data.design);
 $('art').src=data.image;$('headline').textContent=data.headline;
 const motion=$('motion');
-if(data.video){stage.classList.add('has-video');motion.hidden=false;motion.src=data.video;motion.poster=data.poster;$('open').textContent='Open the gift'}else{$('open').textContent='Reveal your greeting'}
+if(data.video){stage.classList.add('has-video');motion.hidden=false;motion.src=data.video;motion.poster=data.poster;$('open').textContent=data.visual_style==='gift-stardust-v5'?'Reveal the surprise':'Open the gift'}else{$('open').textContent='Reveal your greeting'}
 function showGreeting(){stage.classList.add('show-greeting');$('greeting').removeAttribute('aria-hidden')}
 motion.addEventListener('timeupdate',()=>{if(motion.currentTime>=6.5&&stage.classList.contains('open'))showGreeting()});motion.addEventListener('ended',()=>{if(stage.classList.contains('open'))showGreeting()});
 for(let i=0;i<36;i++){const s=document.createElement('span');s.className='spark';let a=i*Math.PI*2/36,r=100+(i%6)*25;s.style.setProperty('--dx',Math.cos(a)*r+'px');s.style.setProperty('--dy',Math.sin(a)*r+'px');s.style.setProperty('--delay',(i%5)*.06+'s');$('sparks').append(s)}
@@ -695,13 +696,14 @@ def export(entry,source,out):
     try:
         jewel=entry.get('visual_style')=='jewel-new-year'
         layered=entry.get('visual_style')=='gift-layered-v4'
+        stardust=entry.get('visual_style')=='gift-stardust-v5'
         frames=storyboard_frames(source) if entry.get('storyboard')==3 else None
         if frames:
             bg=frames[-1].resize((W,H),Image.Resampling.LANCZOS)
         else:
             with Image.open(source) as im:
                 bg=ImageOps.fit(im.convert('RGB'),(W,H),Image.Resampling.LANCZOS)
-        if entry.get('design_profile') or entry.get('visual_style')=='rich-new-year':
+        if not stardust and (entry.get('design_profile') or entry.get('visual_style')=='rich-new-year'):
             # Soft localized optical shading improves readability without a blank band.
             x={'left':.417,'right':.583}.get(entry.get('text_layout'),.5)
             y=.20; rx=.37; ry=.21
@@ -714,7 +716,11 @@ def export(entry,source,out):
             dark=Image.new('RGBA',(W,H),(16,10,18,0))
             dark.putalpha(shade.resize((W,H),Image.Resampling.BICUBIC))
             bg=Image.alpha_composite(bg.convert('RGBA'),dark).convert('RGB')
-        if layered:
+        if stardust:
+            from stardust_motion import render as render_stardust
+            render_stardust(bg,entry,tmp,SECONDS,FPS)
+            bg.save(tmp/'background.png')
+        elif layered:
             from gift_motion import render as render_gift
             render_gift(bg,entry,tmp,title_parts(entry),SECONDS,FPS)
             bg.save(tmp/'background.png')
@@ -742,11 +748,11 @@ def export(entry,source,out):
         watermark.save(tmp/'mark.png')
         with Image.open(tmp/'card.png') as im:
             Image.alpha_composite(im.convert('RGBA'),watermark).convert('RGB').resize((720,1280),Image.Resampling.LANCZOS).save(tmp/'cover.png')
-        run(['-i',str(tmp/'card.mp4'),'-i',str(tmp/'mark.png'),'-filter_complex_threads','1','-filter_complex','[0:v][1:v]overlay=0:0,scale=540:960','-t','12' if frames or jewel or layered or entry.get('interactive_html') else '8','-an','-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart',str(tmp/'preview.mp4')])
+        run(['-i',str(tmp/'card.mp4'),'-i',str(tmp/'mark.png'),'-filter_complex_threads','1','-filter_complex','[0:v][1:v]overlay=0:0,scale=540:960','-t','12' if frames or jewel or layered or stardust or entry.get('interactive_html') else '8','-an','-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart',str(tmp/'preview.mp4')])
         (tmp/'Read me.txt').write_text('Golden Wishes | Digital greeting card\n\nMP4: 1080 x 1920, 12 seconds, silent.\nGIF: 540 x 960, animated loop.\nPNG: 1080 x 1920, static greeting.\nShare the greeting with your loved ones. Digital product only; no physical item. Personal use, not for resale.\n',encoding='utf8')
         buyer_files=['card.mp4','card.gif','card.png','Read me.txt']
         if entry.get('interactive_html'):
-            interactive_card(entry,bg,tmp/'Open your greeting.html',tmp/'scene.mp4' if layered else None,tmp/'opening.jpg' if layered else None)
+            interactive_card(entry,bg,tmp/'Open your greeting.html',tmp/'scene.mp4' if layered or stardust else None,tmp/'opening.jpg' if layered or stardust else None)
             buyer_files.append('Open your greeting.html')
             with (tmp/'Read me.txt').open('a',encoding='utf8') as guide:
                 guide.write('\nINTERACTIVE CARD: Extract ZIP, open Open your greeting.html in a current browser, enter name and message, preview, then Save recipient card. Send saved HTML to the recipient; they open it in a browser and tap to reveal. No internet required. Some messaging apps block HTML attachments; send as ZIP if needed. MP4/GIF/PNG are the non-editable standard versions.\n')
@@ -767,6 +773,7 @@ def export(entry,source,out):
             files.append('Open your greeting.html')
             description+=' Also includes an offline interactive HTML card: edit the recipient name and message, save a personalized HTML copy and send it to your loved one. Open in a browser and tap to reveal. The MP4/GIF/PNG are standard non-editable versions.'
         if layered:description+=' The same photographic gift box opens continuously and realistic butterfly sprites fly out.'
+        if stardust:description+=' A photographic gift with rising golden stardust and a staged greeting reveal.'
         if frames:description+=' Three illustrated story scenes with an animated reveal and a final greeting.'
         meta={'renderer_version':MOTION_VERSION,'status':'draft','title':entry['title'],'category':entry['category'],**({'price_usd':1.49} if ident.startswith('cloud-') else {'price_eur':1.5}),'description':description,'keywords':entry['keywords'],'creative_spec':entry,'source_sha256':sha(source),'sha256':{fn:sha(tmp/fn) for fn in files}}
         (tmp/'listing.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf8')

@@ -89,7 +89,7 @@ test('new daily pair: independent concepts, genuine interactive package, and no 
    assert.equal(a.price_usd,1.49);assert.equal(b.price_usd,1.49);
    modes.add(b.cinematic);experiences.add(b.experience);
  }
- assert.equal(modes.size,5);assert.equal(experiences.size,2);
+ assert.equal(modes.size,4);assert.equal(experiences.size,2);
  assert.equal(recipe('2026-12-27',1).cinematic,'firework');
  assert.equal(recipe('2026-12-27',2).cinematic,'gift');
 });
@@ -105,13 +105,13 @@ test('storyboard swaps dimensions, using one request for three scenes',async()=>
  assert.equal(calls,1);
 });
 
-test('photographic gift uses only one portrait background and no pre-drawn gift/butterflies',async()=>{
+test('photographic gift uses only one portrait background and a complete intact gift',async()=>{
  const gift=recipe('2026-12-27',2);
- assert.equal(gift.visual_style,'gift-layered-v4');
+ assert.equal(gift.visual_style,'gift-stardust-v5');
  assert.equal(gift.interactive_html,true);
  assert.equal(gift.storyboard,undefined);
- assert.match(gift.prompt,/completely EMPTY/);
- assert.match(gift.prompt,/No gift, no box, no lid, no butterflies/);
+ assert.match(gift.prompt,/ONE complete realistic/);
+ assert.match(gift.prompt,/no loose lid/);
  assert.equal(gift.price_usd,1.49);
  const bytes=Buffer.concat([Buffer.from([255,216,255]),Buffer.alloc(2997)]);
  let calls=0;
@@ -123,8 +123,9 @@ test('photographic gift uses only one portrait background and no pre-drawn gift/
  const variants=new Set(),prompts=new Set();
  for(let month=1;month<=3;month++)for(let day=1;day<=28;day++){
    let d='2027-'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');
-   for(let slot=1;slot<=2;slot++){let e=recipe(d,slot);if(e.visual_style==='gift-layered-v4'){variants.add(e.gift_variant);prompts.add(e.prompt)}}
+   for(let slot=1;slot<=2;slot++){let e=recipe(d,slot);if(e.visual_style==='gift-stardust-v5'){variants.add(e.gift_variant);prompts.add(e.prompt)}}
  }
  assert.equal(variants.size,5);assert.equal(prompts.size,5);
  assert.equal(recipe('2026-12-28',1).visual_style,'jewel-new-year');
+ assert.equal(recipe('2026-12-28',2).visual_style,'gift-stardust-v5');
 });
