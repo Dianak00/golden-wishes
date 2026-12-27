@@ -27,8 +27,22 @@ export function parseCallback(reqUrl,state){
 }
 async function jsonRequest(url,options={},fetcher=fetch){
   const r=await fetcher(url,{...options,redirect:'error',signal:AbortSignal.timeout(30000)});
-  // Never relay provider bodies, because they may contain credentials.
-  must(r.ok,'API request failed (HTTP '+r.status+'). Check account, permissions, API configuration and token validity.');
+  if(!r.ok){
+    // Only fixed, known provider reason codes are safe to report. Never print a response body or URL.
+    const known=new Set(['accessNotConfigured','SERVICE_DISABLED','API_KEY_SERVICE_BLOCKED','ACCESS_TOKEN_SCOPE_INSUFFICIENT','insufficientPermissions','PERMISSION_DENIED','forbidden','channelForbidden','youtubeSignupRequired','accountDisabled','accountUnverified','dailyLimitExceeded','quotaExceeded','rateLimitExceeded','invalid_grant','invalid_client','unauthorized_client','access_denied','invalid_scope','UNAUTHENTICATED']);
+    let payload;
+    try{payload=await r.json()}catch{}
+    const error=payload?.error;
+    const candidates=[...(Array.isArray(error?.details)?error.details.map(x=>x?.reason):[]),...(Array.isArray(error?.errors)?error.errors.map(x=>x?.reason):[]),error?.status,typeof error==='string'?error:null];
+    const reasons=[...new Set(candidates.filter(x=>known.has(x)))];
+    const endpoint=new URL(url).hostname;
+    const stage=endpoint==='oauth2.googleapis.com'?'Google token exchange':endpoint==='www.googleapis.com'?'YouTube channel verification':'Instagram profile verification';
+    let hint='Check the project, account and granted permissions.';
+    if(reasons.some(x=>['accessNotConfigured','SERVICE_DISABLED','API_KEY_SERVICE_BLOCKED'].includes(x)))hint='Enable YouTube Data API v3 in the same Google Cloud project as your OAuth client, then retry.';
+    else if(reasons.some(x=>['ACCESS_TOKEN_SCOPE_INSUFFICIENT','insufficientPermissions'].includes(x)))hint='Grant both YouTube read and upload permissions.';
+    else if(reasons.includes('youtubeSignupRequired'))hint='Select the Google account with the actual YouTube channel.';
+    throw new Error(stage+' failed (HTTP '+r.status+'; '+(reasons.join(', ')||'unknown provider reason')+'). '+hint);
+  }
   return r.json();
 }
 export async function identifyYouTube(token,fetcher=fetch){

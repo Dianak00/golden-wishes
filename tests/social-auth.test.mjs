@@ -38,3 +38,13 @@ test('YouTube identity requires exactly one channel',async()=>{
   assert.deepEqual(await identifyYouTube('mock',fetcher),{id:c.id,title:'Golden Wishes'});
   await assert.rejects(()=>identifyYouTube('mock',async()=>new Response(JSON.stringify({items:[c,c]}))),/exactly one/);
 });
+
+test('Google errors expose only allowlisted reasons and stage, not provider messages or secrets',async()=>{
+  const body={error:{message:'SECRET_MARKER',status:'PERMISSION_DENIED',errors:[{reason:'accessNotConfigured'},{reason:'PRIVATE_MARKER'}],details:[{reason:'SERVICE_DISABLED',metadata:{consumer:'SECRET_MARKER'}}]}};
+  await assert.rejects(()=>identifyYouTube('TOKEN_MARKER',async()=>new Response(JSON.stringify(body),{status:403})),e=>{
+    assert.match(e.message,/YouTube channel verification failed \(HTTP 403; SERVICE_DISABLED, accessNotConfigured, PERMISSION_DENIED\)/);
+    assert.match(e.message,/Enable YouTube Data API v3/);
+    assert.doesNotMatch(e.message,/SECRET_MARKER|PRIVATE_MARKER|TOKEN_MARKER/);
+    return true;
+  });
+});
