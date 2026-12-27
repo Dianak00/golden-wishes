@@ -105,13 +105,13 @@ test('storyboard swaps dimensions, using one request for three scenes',async()=>
  assert.equal(calls,1);
 });
 
-test('photographic gift uses only one portrait background and a complete intact gift',async()=>{
+test('photographic gift uses only one portrait background and a matched gift composited locally',async()=>{
  const gift=recipe('2026-12-27',2);
- assert.equal(gift.visual_style,'gift-stardust-v5');
+ assert.equal(gift.visual_style,'gift-opening-v6');
  assert.equal(gift.interactive_html,true);
  assert.equal(gift.storyboard,undefined);
- assert.match(gift.prompt,/ONE complete realistic/);
- assert.match(gift.prompt,/no loose lid/);
+ assert.match(gift.prompt,/matched gift and its opening motion/);
+ assert.match(gift.prompt,/Completely EMPTY of gift boxes, lids/);
  assert.equal(gift.price_usd,1.49);
  const bytes=Buffer.concat([Buffer.from([255,216,255]),Buffer.alloc(2997)]);
  let calls=0;
@@ -123,9 +123,9 @@ test('photographic gift uses only one portrait background and a complete intact 
  const variants=new Set(),prompts=new Set();
  for(let month=1;month<=3;month++)for(let day=1;day<=28;day++){
    let d='2027-'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');
-   for(let slot=1;slot<=2;slot++){let e=recipe(d,slot);if(e.visual_style==='gift-stardust-v5'){variants.add(e.gift_variant);prompts.add(e.prompt)}}
+   for(let slot=1;slot<=2;slot++){let e=recipe(d,slot);if(e.visual_style==='gift-opening-v6'){variants.add(e.gift_variant);prompts.add(e.prompt)}}
  }
  assert.equal(variants.size,5);assert.equal(prompts.size,5);
  assert.equal(recipe('2026-12-28',1).visual_style,'jewel-new-year');
- assert.equal(recipe('2026-12-28',2).visual_style,'gift-stardust-v5');
+ assert.equal(recipe('2026-12-28',2).visual_style,'gift-opening-v6');
 });

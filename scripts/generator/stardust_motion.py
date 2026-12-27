@@ -40,10 +40,10 @@ def find_origin(bg):
     x=sum(a*w for a,b,w in candidates)/total*4;y=sum(b*w for a,b,w in candidates)/total*4
     return (max(326,min(394,x)),max(755,min(850,y)))
 class MagicGift:
-    def __init__(self,bg,entry):
+    def __init__(self,bg,entry,origin=None):
         self.bg=ImageOps.fit(bg.convert('RGB'),(W,H),Image.Resampling.LANCZOS)
         self.variant=int(entry.get('gift_variant',0))%5;self.colors=PALETTES[self.variant]
-        self.origin=find_origin(self.bg);rng=random.Random(entry['id'])
+        self.origin=origin or find_origin(self.bg);rng=random.Random(entry['id'])
         # Independent spark trajectories, with bright cores, long photographic trails,
         # defocused dust, and different fountain paths for each palette.
         self.dust=[]
@@ -77,10 +77,10 @@ class MagicGift:
         x=ox+side*spread+curve+drift
         y=oy-reach+22*max(0,p-1.8)**2
         return x,y
-    def frame(self,t):
+    def frame(self,t,power_scale=1):
         # Fixed composition: the gift geometry is never independently transformed.
         ox,oy=self.origin;gold,white,amber=self.colors
-        power=(.12+.88*ease((t-.55)/2.1))*(1-.50*ease((t-5.7)/2.8))
+        power=(.12+.88*ease((t-.55)/2.1))*(1-.50*ease((t-5.7)/2.8))*power_scale
         fx=Image.new('RGB',(W,H));d=ImageDraw.Draw(fx)
         for x,y,r,ph in self.surface:
             q=(.18+.82*max(0,math.sin(t*2.6+ph))**9)*power
@@ -170,7 +170,11 @@ def with_title(scene,t,layers):
     if q:scene.alpha_composite(fade(msg,q),(0,y))
     return scene
 def render(bg,entry,tmp,seconds=12,fps=24):
-    gift=MagicGift(bg,entry);layers=title_layers(entry)
+    if entry.get('visual_style')=='gift-opening-v6':
+        from gift_open_motion import OpeningGift
+        gift=OpeningGift(bg,entry)
+    else:gift=MagicGift(bg,entry)
+    layers=title_layers(entry)
     gift.frame(0).convert('RGB').save(tmp/'opening.jpg',quality=92)
     cmd=['ffmpeg','-v','error','-y','-f','rawvideo','-pixel_format','rgb24','-video_size',f'{W}x{H}','-framerate',str(fps),'-i','-','-an','-threads','2','-c:v','libx264','-preset','fast','-pix_fmt','yuv420p','-movflags','+faststart']
     clean=None

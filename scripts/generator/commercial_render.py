@@ -650,10 +650,10 @@ textarea{resize:vertical}button{cursor:pointer}button:focus-visible,input:focus-
 'use strict';
 const $=id=>document.getElementById(id), data=JSON.parse($('card-data').textContent), stage=$('stage');
 const mode=['gift','letter','heart','garden','globe'].includes(data.mode)?data.mode:'garden';
-stage.classList.add(mode);if(data.visual_style==='gift-stardust-v5')stage.classList.add('magic-v5');if(['gala','cinema','poetry','modern'].includes(data.design))stage.classList.add(data.design);
+stage.classList.add(mode);if(['gift-stardust-v5','gift-opening-v6'].includes(data.visual_style))stage.classList.add('magic-v5');if(['gala','cinema','poetry','modern'].includes(data.design))stage.classList.add(data.design);
 $('art').src=data.image;$('headline').textContent=data.headline;
 const motion=$('motion');
-if(data.video){stage.classList.add('has-video');motion.hidden=false;motion.src=data.video;motion.poster=data.poster;$('open').textContent=data.visual_style==='gift-stardust-v5'?'Reveal the surprise':'Open the gift'}else{$('open').textContent='Reveal your greeting'}
+if(data.video){stage.classList.add('has-video');motion.hidden=false;motion.src=data.video;motion.poster=data.poster;$('open').textContent=['gift-stardust-v5','gift-opening-v6'].includes(data.visual_style)?'Reveal the surprise':'Open the gift'}else{$('open').textContent='Reveal your greeting'}
 function showGreeting(){stage.classList.add('show-greeting');$('greeting').removeAttribute('aria-hidden')}
 motion.addEventListener('timeupdate',()=>{if(motion.currentTime>=6.5&&stage.classList.contains('open'))showGreeting()});motion.addEventListener('ended',()=>{if(stage.classList.contains('open'))showGreeting()});
 for(let i=0;i<36;i++){const s=document.createElement('span');s.className='spark';let a=i*Math.PI*2/36,r=100+(i%6)*25;s.style.setProperty('--dx',Math.cos(a)*r+'px');s.style.setProperty('--dy',Math.sin(a)*r+'px');s.style.setProperty('--delay',(i%5)*.06+'s');$('sparks').append(s)}
@@ -696,7 +696,7 @@ def export(entry,source,out):
     try:
         jewel=entry.get('visual_style')=='jewel-new-year'
         layered=entry.get('visual_style')=='gift-layered-v4'
-        stardust=entry.get('visual_style')=='gift-stardust-v5'
+        stardust=entry.get('visual_style') in ('gift-stardust-v5','gift-opening-v6')
         frames=storyboard_frames(source) if entry.get('storyboard')==3 else None
         if frames:
             bg=frames[-1].resize((W,H),Image.Resampling.LANCZOS)
@@ -773,7 +773,8 @@ def export(entry,source,out):
             files.append('Open your greeting.html')
             description+=' Also includes an offline interactive HTML card: edit the recipient name and message, save a personalized HTML copy and send it to your loved one. Open in a browser and tap to reveal. The MP4/GIF/PNG are standard non-editable versions.'
         if layered:description+=' The same photographic gift box opens continuously and realistic butterfly sprites fly out.'
-        if stardust:description+=' A photographic gift with rising golden stardust and a staged greeting reveal.'
+        if entry.get('visual_style')=='gift-opening-v6':description+=' A photographic gift opens, releases luminous stardust, and reveals the greeting.'
+        elif stardust:description+=' A photographic gift with rising golden stardust and a staged greeting reveal.'
         if frames:description+=' Three illustrated story scenes with an animated reveal and a final greeting.'
         meta={'renderer_version':MOTION_VERSION,'status':'draft','title':entry['title'],'category':entry['category'],**({'price_usd':1.49} if ident.startswith('cloud-') else {'price_eur':1.5}),'description':description,'keywords':entry['keywords'],'creative_spec':entry,'source_sha256':sha(source),'sha256':{fn:sha(tmp/fn) for fn in files}}
         (tmp/'listing.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf8')

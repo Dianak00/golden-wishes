@@ -161,25 +161,25 @@ function storyRecipe(day,slot,year,month,date,n){
     garden:['a closed rose-covered garden gate at twilight, only a hint of warm light beyond','the same gate opens to reveal a beautiful blooming garden, a few butterflies appear','the open gate frames a lush enchanted flower garden, luminous butterflies fly toward the viewer'],
     heart:['a dark blue star-filled sky over a quiet lake, isolated scattered golden stars','golden stars begin connecting into the outline of a heart, gentle light reflects in the water','a complete radiant heart constellation glows over the lake, golden stars and soft light surround it']
   };
-  // The complete proportional gift is rendered by the artwork model; animation
-  // adds only light and particles. Never composite a separately generated lid.
+  // A matched photographic lid/body scene is composited locally;
+  // the art request creates only the unique atmospheric environment.
   const gift=mode==='gift';
   const giftVariant=((cycle%5)+5)%5;
   if(gift){
     const settings=[
-      'midnight teal velvet gift with brushed champagne-gold satin ribbon; midnight blue studio with pools of golden bokeh and glossy reflection',
-      'deep midnight teal matte gift box with champagne gold silk ribbon, reflected on dark polished stone, warm golden candle bokeh',
-      'warm blush pink satin gift tied with rose-gold ribbon, dark mulberry silk and warm delicate fairy lights',
-      'deep violet gift box with silver satin bow on obsidian mirror, violet and silver jewel-like out-of-focus lights',
-      'emerald forest-green gift wrapped with pale gold ribbon, black velvet stage with scattered amber fairy lights'
+      'midnight sapphire velvet atmosphere, pools of golden candle bokeh and tiny blue stars',
+      'deep midnight teal textured studio with warm gold candles, luminous gold dust and soft bokeh',
+      'warm blush rose and dark mulberry silk atmosphere, tiny rose-gold fairy lights and petals at the far edges',
+      'deep violet and silver jewel-like out-of-focus lights, elegant obsidian studio with glimmering silver flecks',
+      'emerald forest-green velvet atmosphere with small amber lights and delicate golden foliage at far edges'
     ];
-    prompt=`Original luxury cinematic portrait 9:16 photographic greeting artwork. ONE complete realistic, perfectly proportioned closed square gift box, with its matching fitted lid, intact ribbon and bow, ${settings[giftVariant]}. Place exactly at x=50%, the BOW near y=63%, bottom of box near y=80%, width about 33% of frame. High-end macro product photography, realistic textures, controlled depth of field, subtle golden reflections and fine dust near base. Upper two thirds deep richly colored shadow with scattered small bokeh only at edges, open central space for animated magic light and typography added later. No second object, no loose lid, no other gift, no butterflies, no huge light fountain already painted, no text, no watermark, no people. Entire composition photorealistic, no illustration or cartoon.`;
+    prompt=`Original luxury cinematic portrait 9:16 photographic greeting background, ${settings[giftVariant]}. A richly textured dark center, soft atmospheric detail around the far edges. Upper half uncluttered and dark enough for shiny typography, no bright center or central prop. Lower half softly dark transitioning toward polished stone with warm reflections. The matched gift and its opening motion will be composited separately. Completely EMPTY of gift boxes, lids, ribbons, bows, people, typography, text, watermark, large light beams or fountains. Photorealistic high-end studio photography, no cartoon.`;
     design_profile=['gala','cinema','poetry','modern','gala'][giftVariant];
   }else if(!personalized){
     const [a,b,c]=beats[mode]||beats.gift;
     prompt=`LANDSCAPE 7:4 original luxury cinematic storyboard, exactly THREE equal-width vertical panels side-by-side, no gaps or dividers. Three sequential shots of the SAME magical scene, identical main object and camera position. LEFT PANEL: ${a}. MIDDLE PANEL: ${b}. RIGHT PANEL: ${c}. Rich magical fine-art realism, jewel tones, ornate textures, cinematic lighting, visual change in each panel. Keep lower quarter naturally darker and uncluttered for greeting added later. Straight vertical panel edges exactly at one third and two thirds. NO text, watermark, branding, labels or people. No empty black band.`;
   }
-  return {id:`cloud-${day}-${slot}-${slug(category)}`,title:`${category==='New Year'?category+' '+headline[1]:category} – ${concept}${personalized?' | Interactive Card':''}`,headline,message,category,keywords:[category.toLowerCase(),personalized?'interactive card':'cinematic card','digital greeting','animated card','GIF'],price_usd:1.49,motion_style,visual_style:gift?'gift-stardust-v5':personalized?'story-realistic-v4':'story-v3',design_profile,text_layout:design_profile==='poetry'?'left':design_profile==='modern'?'right':'center',prompt,seed:parseInt(digest(day+'|'+slot).slice(0,7),16),cinematic:mode,experience,interactive_html:personalized,...(gift?{gift_variant:giftVariant}:!personalized?{storyboard:3}: {})};
+  return {id:`cloud-${day}-${slot}-${slug(category)}`,title:`${category==='New Year'?category+' '+headline[1]:category} – ${concept}${personalized?' | Interactive Card':''}`,headline,message,category,keywords:[category.toLowerCase(),personalized?'interactive card':'cinematic card','digital greeting','animated card','GIF'],price_usd:1.49,motion_style,visual_style:gift?'gift-opening-v6':personalized?'story-realistic-v4':'story-v3',design_profile,text_layout:design_profile==='poetry'?'left':design_profile==='modern'?'right':'center',prompt,seed:parseInt(digest(day+'|'+slot).slice(0,7),16),cinematic:mode,experience,interactive_html:personalized,...(gift?{gift_variant:giftVariant}:!personalized?{storyboard:3}: {})};
 }
 
 // Premium 2027 seasonal cards: one new original background per day, with a
