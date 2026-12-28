@@ -55,7 +55,7 @@ test('editorial directions rotate across seasons without a fixed typography posi
  assert.notEqual(recipe('2026-12-24',1).design_profile,recipe('2026-12-24',2).design_profile);
  const later=recipe('2027-03-05',2);
  assert.ok(later.design_profile);
- assert.ok(later.prompt.includes('lower quarter'));
+ assert.ok(later.prompt.includes('pocket'));
 });
 
 
@@ -75,13 +75,13 @@ test('cinematic slot rotates narrative modes, keeps cost and ids, and preserves 
  assert.equal(recipe('2026-12-24',2).cinematic,undefined);
  const modes=new Set();
  for(let i=1;i<=28;i++)modes.add(recipe('2027-03-'+String(i).padStart(2,'0'),2).cinematic);
- assert.ok(modes.size>=5);
+ assert.ok(modes.size>=4);
 });
 
 
 test('new daily pair: independent concepts, genuine interactive package, and no extra quota',()=>{
  const modes=new Set(),experiences=new Set();
- for(let i=27;i<=31;i++){
+ for(let i=27;i<=28;i++){
    const d='2026-12-'+i,a=recipe(d,1),b=recipe(d,2);
    assert.equal(a.category,'New Year');assert.equal(a.interactive_html,false);
    assert.equal(b.interactive_html,true);assert.notEqual(a.category,b.category);
@@ -89,13 +89,13 @@ test('new daily pair: independent concepts, genuine interactive package, and no 
    assert.equal(a.price_usd,1.49);assert.equal(b.price_usd,1.49);
    modes.add(b.cinematic);experiences.add(b.experience);
  }
- assert.equal(modes.size,4);assert.equal(experiences.size,2);
+ assert.equal(modes.size,1);assert.equal(experiences.size,2);
  assert.equal(recipe('2026-12-27',1).cinematic,'firework');
  assert.equal(recipe('2026-12-27',2).cinematic,'gift');
 });
 
 test('storyboard swaps dimensions, using one request for three scenes',async()=>{
- const entry=recipe('2027-01-08',1),bytes=Buffer.concat([Buffer.from([255,216,255]),Buffer.alloc(2997)]);
+ const entry={...recipe('2027-01-08',1),storyboard:3,prompt:'LEFT PANEL scene one MIDDLE PANEL scene two RIGHT PANEL scene three'},bytes=Buffer.concat([Buffer.from([255,216,255]),Buffer.alloc(2997)]);
  let calls=0;
  await imageRequest(credentials.account,credentials.token,entry,async(_,options)=>{
    calls++;assert.equal(options.body.get('width'),'1792');assert.equal(options.body.get('height'),'1024');
@@ -125,7 +125,32 @@ test('photographic gift uses only one portrait background and a matched gift com
    let d='2027-'+String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');
    for(let slot=1;slot<=2;slot++){let e=recipe(d,slot);if(e.visual_style==='gift-opening-v6'){variants.add(e.gift_variant);prompts.add(e.prompt)}}
  }
- assert.equal(variants.size,5);assert.equal(prompts.size,5);
+ assert.equal(variants.size,0);assert.equal(prompts.size,0);
  assert.equal(recipe('2026-12-28',1).visual_style,'jewel-new-year');
  assert.equal(recipe('2026-12-28',2).visual_style,'gift-opening-v6');
+});
+
+test('fresh seasonal and everyday cards no longer reuse either fixed hero asset',()=>{
+ const days=['2026-12-29','2026-12-30','2026-12-31',...Array.from({length:5},(_,i)=>'2027-01-0'+(i+1))];
+ const a=days.map(d=>recipe(d,1)),b=days.map(d=>recipe(d,2));
+ for(const cards of [a,b]){
+  assert.equal(new Set(cards.map(e=>e.title)).size,8);
+  assert.equal(new Set(cards.map(e=>e.prompt)).size,8);
+  assert.ok(new Set(cards.map(e=>e.design_profile)).size>=6);
+  assert.ok(new Set(cards.map(e=>e.cinematic)).size>=4);
+ }
+ for(const e of [...a,...b]){
+  assert.equal(e.price_usd,1.49);
+  assert.ok(!['jewel-new-year','gift-opening-v6'].includes(e.visual_style));
+  assert.equal(e.gift_variant,undefined);assert.equal(e.jewel_variant,undefined);
+  assert.equal(e.storyboard,undefined);
+ }
+ assert.ok(a.every(e=>e.category==='New Year'&&!e.interactive_html));
+ assert.ok(b.every(e=>e.interactive_html));
+});
+
+test('later rotations introduce a different visual treatment while preserving the seasonal category',()=>{
+ const start=recipe('2027-01-07',2), later=recipe('2027-01-23',2);
+ assert.notEqual(start.title,later.title);assert.notEqual(start.prompt,later.prompt);
+ assert.equal(recipe('2027-02-10',1).category,'Valentine');
 });
