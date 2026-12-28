@@ -206,8 +206,75 @@ function jewelRecipe(day,slot){
  prompt:'Original portrait 9:16 luxury cinematic night photograph. '+scene+'. Jewel palette: '+palette+'. Detailed illuminated architecture and reflections occupy the lower quarter only; leave the upper 75 percent as spacious atmospheric dark richly colored sky with soft natural cloud textures for animated gold lettering and fireworks added later. Natural cinematic depth, rich saturation, high-end professional photography. NO fireworks, no sparks, no letters, no words, no numerals, no watermark, no people. No empty black strip.',
  seed:parseInt(digest(day+'|'+slot).slice(0,7),16)};
 }
+// From Dec 29 use independent visual concepts, never the fixed jewel lettering or
+// photographic gift asset. An existing manifest is still immutable.
+const FRESH_SEASONAL=[
+ ['Midnight in Bloom','firework',['Welcome','2027'],'May new beginnings bloom into beautiful memories.','a spectacular close-up of champagne-colored and deep violet orchids with crystal droplets and golden botanical ornaments, beyond them a softly glowing midnight sky, floral fine-art photograph','editorial',7],
+ ['The Golden Hour','countdown',['Cheers to','2027'],'Here is to hope, joy and unforgettable moments.','an ornate antique astronomical observatory, a curved brass telescope framing a luminous winter moon, golden stars and indigo-blue velvet sky, rich engraved architecture','cinema',8],
+ ['First Snow of 2027','snow',['Happy New Year','2027'],'May every new day bring a little magic.','a majestic frosted evergreen forest framing a candlelit glass snow globe on a snowy stone pedestal, jewel-like icy branches and delicate tiny houses, silver and sapphire','poster',0],
+ ['The Midnight Waltz','firework',['Happy','New Year','2027'],'Let the new year dance with happiness.','an extravagant black-and-gold masquerade still life, velvet mask, gold feathers, pearl garlands and silk ribbons around a moonlit arched window, rich baroque textures','nocturne',3],
+ ['A Sky Full of Wishes','heart',['Make a Wish','2027'],'May the coming year be kind to your heart.','a sweeping star-filled lavender sky over violet mountains and a tranquil lake, luminous wildflowers framing the foreground, dreamy celestial photography','poetry',5],
+ ['Daybreak 2027','dawn',['Hello','2027'],'A beautiful new chapter begins today.','a spectacular rose-gold sunrise through a monumental garden arch, frost on roses, rich greenery and amber lanterns, distant pale mountains, cinematic depth','deco',9],
+ ['Crystal Celebration','firework',['Celebrate','2027'],'Wishing you brilliant moments and endless reasons to smile.','an opulent arrangement of faceted crystal stars, luminous suspended gold ribbons, sculptural midnight-blue satin and tiny reflected highlights, festive editorial photography','modern',6],
+ ['A Thousand New Dreams','countdown',['New Year','New Dreams','2027'],'May this year take you somewhere wonderful.','a magical vintage railway platform with glowing lanterns and snow, an elegant emerald steam train framed by a vast vaulted station, midnight navy and warm amber','letterpress',4]
+];
+// More distinct photographic subjects for the everyday slots, including Birthday
+// alternatives that need neither a box nor the old jewel overlay.
+const FRESH_EVERYDAY=[
+ ['Birthday','Birthday in Bloom','garden',['Happy','Birthday'],'May your day bloom with beautiful surprises.','lush blush peonies and luminous butterflies around a magnificent tiered birthday cake, a sunlit botanical glasshouse with rich foliage'],
+ ['Love','Moonlit Promise','heart',['With All','My Love'],'You make my world a little more magical.','an enchanting moonlit rose garden with ruby petals and luminous lanterns, fine-art romantic photography'],
+ ['Thank You','A Little Sunshine','dawn',['Thank','You'],'Your kindness made my world brighter.','an abundant bouquet of sunflowers in antique blue porcelain in warm morning sunlight, amber glass and scattered petals'],
+ ['Anniversary','Together Under the Stars','heart',['Happy','Anniversary'],'Here’s to a lifetime of beautiful memories.','a tranquil midnight lake beneath a star-filled sky with two distant silhouettes, luminous water lilies and soft golden reflections'],
+ ['Birthday','Butterfly Birthday','garden',['Make a','Birthday Wish'],'May today be as wonderful as you are.','an overflowing enchanted garden of purple orchids, roses and lifelike iridescent butterflies, a magical floral arch with sunbeams'],
+ ['Friendship','A Cup of Happiness','dawn',['For a','Dear Friend'],'Life is more beautiful with a friend like you.','two ornate porcelain teacups on a sunlit garden table among wildflowers, delicate fabrics and beautiful golden morning light'],
+ ['Congratulations','Champagne Stardust','firework',['Congratulations'],'You deserve every wonderful thing coming your way.','a luxurious arrangement of crystal stars, champagne-colored silk ribbons and sparkling cut-glass decorations on a rich obsidian surface'],
+ ['Get Well Soon','A Garden of Hope','garden',['Get Well','Soon'],'Sending warmth, strength and brighter days ahead.','a peaceful garden of white daisies and lavender with soft morning mist, dewdrops and warm sunlit pathways'],
+ ['Birthday','Midnight Birthday Gala','firework',['Happy','Birthday'],'Wishing you a brilliant celebration.','a detailed dramatic black and silver birthday celebration with a magnificent sculptural cake, silver balloons, candlelight and mirrored surfaces'],
+ ['Winter Wishes','A Winter Fairytale','snow',['Warm Winter','Wishes'],'May little moments bring you warmth and joy.','a miniature fairy-tale village inside an exquisite crystal snow globe surrounded by candles and frosted evergreen branches'],
+ ['Good Morning','Morning in Paradise','dawn',['Good','Morning'],'May today bring you peace and little moments of happiness.','a magnificent sunrise above a mountain meadow of wildflowers, porcelain tea service in the foreground, delicate golden mist'],
+ ['Thank You','Petals of Gratitude','petals',['With','Gratitude'],'Thank you for making a difference.','a lavish arrangement of coral tulips and ivory roses with flowing silk and pearls around an antique window, rich warm natural light'],
+ ['Birthday','A Celestial Birthday','heart',['Happy','Birthday'],'May all your dreams reach the stars.','a whimsical celestial birthday scene with a sculpted crescent moon, stars, gold ribbons and ornate violet flowers, midnight-blue atmosphere'],
+ ['Love','A Thousand Roses','garden',['You Are','My Everything'],'Every day is more beautiful with you.','a luxurious crimson rose-covered arch opening toward a sunlit garden, soft floating petals and rich cinematic shadows'],
+ ['Congratulations','The Brightest Star','firework',['Shine','Bright'],'Celebrate all that you have achieved.','an elegant star-shaped crystal sculpture on dark velvet amid radiant gold accents, a dramatic spotlight and polished reflections'],
+ ['Anniversary','Our Golden Moments','heart',['Forever','Together'],'May our story grow more beautiful every year.','an exquisite still life of intertwined golden rings among ivory garden roses, antique lace and candlelit crystal']
+];
+function freshRecipe(day,slot,year,month,date){
+ const cycle=Math.floor((Date.parse(day)-Date.parse('2026-12-29'))/86400000);
+ const seasonal=slot===1&&((month===12&&date>=29)||(month===1&&date<=5));
+ const personal=slot===2;
+ const idx=(cycle*5+(slot-1)*4)%FRESH_EVERYDAY.length;
+ const valentine=slot===1&&((month===1&&date>=20)||(month===2&&date<=14));
+ const love=FRESH_EVERYDAY[cycle%2===0?1:13];
+ // Eight independent seasonal art directions; no repeat during a season.
+ const [category,concept,mode,headline,message,scene,profile,style]=seasonal
+   ? ['New Year',...FRESH_SEASONAL[((month===12?date-29:date+2)%8+8)%8]]
+   : [...(valentine?['Valentine',love[1],love[2],['Happy','Valentine’s Day'],love[4],love[5]]:FRESH_EVERYDAY[idx]),DESIGN_PROFILES[(cycle+slot*5)%DESIGN_PROFILES.length][0],(cycle*3+slot*4)%10];
+ const art=DESIGN_PROFILES.find(p=>p[0]===profile);
+ const target=month===12?year+1:year;
+ const lines=seasonal?headline.map(s=>s.replaceAll('2027',String(target))):headline;
+ const palette=COLORS[(cycle+slot*2)%COLORS.length];
+ const treatments=[
+  ['','rich realistic editorial photography, luminous depth'],
+  ['Art Nouveau','ornate Art Nouveau botanical styling, asymmetric sweeping forms, close detail'],
+  ['Crystal Light','dramatic refracted rainbow light and crisp crystalline textures'],
+  ['Soft Focus','romantic macro photography with a very shallow depth of field, foreground bokeh'],
+  ['Velvet Night','low-key theatrical photography, sculptural chiaroscuro and velvet textures'],
+  ['Watercolor Dream','luxury hand-painted watercolor and delicate gold leaf, textured fine-art paper'],
+  ['Morning Glow','bright natural backlight, translucent organic details and pastel reflections'],
+  ['Vintage Cinema','rich period-film color grading, atmospheric haze and practical lantern lighting'],
+  ['Opal','iridescent pearl surfaces, soft lilac reflections and sophisticated opaline translucency'],
+  ['Gilded','ornate baroque detail, metallic highlights and dramatic directional lighting'],
+  ['Silhouette','striking backlit silhouette composition, luminous horizon and layered foreground'],
+  ['Botanical','lush botanical detail with graceful organic framing and tactile natural textures']
+ ];
+ const [edition,treatment]=treatments[Math.floor(cycle/16)%treatments.length];
+ const prompt='Original vertical 9:16 premium cinematic greeting artwork, '+scene+'. Visual treatment: '+treatment+'. Palette accents: '+palette+'. Art direction: '+art[3]+'. Reserve a naturally darker low-contrast '+art[2]+' pocket for the greeting added later. Rich photorealistic textures, foreground and background depth, artfully composed cinematic light, abundant meaningful scene detail, no empty black band. No text, letters, numerals, typography, watermark or logos. '+(mode==='firework'?'Leave room for real animated fireworks, do not draw fireworks.':'');
+ return {id:'cloud-'+day+'-'+slot+'-'+slug(category),title:category+(seasonal?' '+target:'')+' – '+(seasonal?concept.replaceAll('2027',String(target)):concept+(edition?' – '+edition:''))+(personal?' | Interactive Card':''),headline:lines,message,category,keywords:[category.toLowerCase(),personal?'interactive card':'cinematic card','animated greeting','MP4','GIF'],price_usd:1.49,visual_style:personal?'story-realistic-v4':'rich-new-year',cinematic:mode,experience:personal?'personalizable':'cinematic',interactive_html:personal,design_profile:profile,text_layout:art[1],motion_style:style,prompt,seed:parseInt(digest(day+'|'+slot).slice(0,7),16)};
+}
+
 export function recipe(day,slot){
   const [year,month,date]=day.split('-').map(Number),n=Math.floor(Date.UTC(year,month-1,date)/86400000);
+  if(day>='2026-12-29')return freshRecipe(day,slot,year,month,date);
   if(slot===1&&day>='2026-12-27'&&day<='2027-01-05')return jewelRecipe(day,slot);
   if(day>='2026-12-27')return storyRecipe(day,slot,year,month,date,n);
   // Prioritize the upcoming New Year from Dec 22 through Jan 1 without changing historical manifests.
