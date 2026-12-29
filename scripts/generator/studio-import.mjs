@@ -98,13 +98,29 @@ export async function importPackage(dir,pkg,call){
   must(final.length===3&&pkg.files.every(f=>final.some(a=>a.id===j.assets[f.role]&&a.asset_role===f.role&&Number(a.file_size)===f.size)),'Incomplete draft; inspect Studio');
   console.log('Private premium draft ready:',j.slug,'('+j.id+')');
 }
+// Daily runs must never be blocked by unrelated historical/bonus package conflicts.
+// Manual catalog operations (no day) retain their existing complete scope.
+export function selectProductFolders(entries,day='',cloudOnly=false){
+  const cloud=/^premium-cloud-\d{4}-\d{2}-\d{2}-[12]-[a-z0-9-]+-motion-v2$/;
+  const names=entries.filter(d=>d.isDirectory()&&(cloudOnly?cloud.test(d.name):/^premium-.*-motion-v2$/.test(d.name))).map(d=>d.name).sort();
+  if(!day)return names;
+  must(/^\d{4}-\d{2}-\d{2}$/.test(day),'Invalid daily import date');
+  return [1,2].map(slot=>{
+    const prefix='premium-cloud-'+day+'-'+slot+'-';
+    const matches=names.filter(n=>cloud.test(n)&&n.startsWith(prefix)&&!n.slice(prefix.length).startsWith('bonus-'));
+    must(matches.length===1,'Daily slot '+slot+' missing or ambiguous for '+day+'; no import started');
+    return matches[0];
+  });
+}
 async function cli(){
   const args=process.argv.slice(2), dry=args.includes('--dry-run'), folder=args.find(a=>!a.startsWith('--'));
   must(folder,'Provide the generated products directory');
-  const dirs=(await readdir(folder,{withFileTypes:true})).filter(d=>d.isDirectory()&&/^premium-.*-motion-v2$/.test(d.name)).map(d=>join(folder,d.name)).sort();
+  const day=process.env.GOLDEN_WISHES_DAILY_DATE||'';
+  const dirs=selectProductFolders(await readdir(folder,{withFileTypes:true}),day).map(name=>join(folder,name));
+  if(day)console.log('Studio daily scope:',day,'(two regular slots only)');
   must(dirs.length,'No motion-v2 product folders found');
   let call;
   if(!dry){let token='';for await(const chunk of process.stdin)token+=chunk;token=token.trim();must(token.split('.').length===3,'Admin access token required on stdin');call=api(token);must(await call(rpc('is_admin'),{method:'POST',body:{}})===true,'Not an administrator');}
-  for(const dir of dirs){const pkg=await readPackage(dir);if(dry)console.log('Verified:',pkg.slug,pkg.files.map(f=>f.role+': '+f.size).join(', '));else await importPackage(dir,pkg,call);}
+  for(const dir of dirs){try{const pkg=await readPackage(dir);if(dry)console.log('Verified:',pkg.slug,pkg.files.map(f=>f.role+': '+f.size).join(', '));else await importPackage(dir,pkg,call);}catch(e){throw new Error('Studio import stopped for '+basename(dir)+': '+e.message,{cause:e});}}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)cli().catch(e=>{console.error(e.message);process.exitCode=1;});
