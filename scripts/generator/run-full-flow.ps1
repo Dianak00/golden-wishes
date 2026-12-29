@@ -139,10 +139,19 @@ try {
             Get-ChildItem -LiteralPath $_.FullName -File | Where-Object {$_.Name -in @('buyer.zip','cover.png','preview.mp4')}
         } | Measure-Object Length -Sum).Sum
         if($bytes -ge 650000000){throw 'Local generated asset budget reached 650 MB. Review Supabase storage quota before generating more.'}
-        & (Join-Path $PSScriptRoot 'run-cloud-studio.ps1') -Count 2 -OutputDir $OutputDir
-        if($LASTEXITCODE -ne 0){throw 'Generation or private import failed.'}
-        & (Join-Path $PSScriptRoot 'connect-gumroad.ps1') -CreateDrafts -OutputDir $OutputDir
-        if($LASTEXITCODE -ne 0){throw 'Gumroad private draft creation stopped.'}
+        # Scope daily draft work to today's two non-bonus packages. Historical
+        # import conflicts must not block a new day; manual imports remain unscoped.
+        $previousDailyScope=$env:GOLDEN_WISHES_DAILY_DATE
+        try{
+            $env:GOLDEN_WISHES_DAILY_DATE=$day
+            & (Join-Path $PSScriptRoot 'run-cloud-studio.ps1') -Count 2 -OutputDir $OutputDir
+            if($LASTEXITCODE -ne 0){throw 'Generation or private import failed.'}
+            & (Join-Path $PSScriptRoot 'connect-gumroad.ps1') -CreateDrafts -OutputDir $OutputDir
+            if($LASTEXITCODE -ne 0){throw 'Gumroad private draft creation stopped.'}
+        }finally{
+            if($null -eq $previousDailyScope){Remove-Item Env:GOLDEN_WISHES_DAILY_DATE -ErrorAction SilentlyContinue}
+            else{$env:GOLDEN_WISHES_DAILY_DATE=$previousDailyScope}
+        }
         # Do not record a successful day when upstream skipped an earlier failed
         # attempt or the catalog contains only products from previous dates.
         foreach($slot in 1,2){
