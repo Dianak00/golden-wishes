@@ -2,7 +2,7 @@
 import argparse, json, hashlib, math, random, re, shutil, subprocess, tempfile, zipfile
 from pathlib import Path
 from functools import lru_cache
-import base64, io
+import base64, io, time
 from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageFilter, ImageChops
 
 W,H,FPS,SECONDS=1080,1920,24,12
@@ -682,17 +682,69 @@ populate();
     path.write_text(doc.replace('__CARD_DATA__',payload),encoding='utf-8')
 
 
+def verify_rendered_package(folder,entry,source,strict=False):
+    meta=json.loads((folder/'listing.json').read_text(encoding='utf8'))
+    if meta['source_sha256']!=sha(source) or meta['creative_spec']!=entry:
+        raise ValueError('Existing ID has changed; choose a new ID')
+    required={'card.mp4','card.gif','card.png','cover.png','preview.mp4','buyer.zip','Read me.txt'}
+    if entry.get('interactive_html'):required.add('Open your greeting.html')
+    if strict and not required.issubset(meta['sha256']):
+        raise ValueError('Incomplete rendered package: '+str(folder))
+    for fn,digest in meta['sha256'].items():
+        if sha(folder/fn)!=digest:raise ValueError('Existing file failed verification: '+fn)
+    return True
+
+def finalize_package(tmp,dest,entry,source):
+    """Publish a validated directory locally; tolerate transient Windows bind-mount locks."""
+    for attempt in range(9):
+        if dest.exists():
+            verify_rendered_package(dest,entry,source)
+            return False
+        try:
+            tmp.rename(dest)
+            print('Created:',dest,flush=True)
+            return True
+        except (PermissionError,FileExistsError) as err:
+            if dest.exists():
+                verify_rendered_package(dest,entry,source)
+                return False
+            if attempt==8:
+                raise RuntimeError('Verified render retained in '+str(tmp)+
+                    '. Close Explorer/preview applications holding the output folder and retry. No AI request is needed.') from err
+            delay=min(5,attempt+1)
+            print(f'Output folder temporarily locked; retry {attempt+1}/8 in {delay}s',flush=True)
+            time.sleep(delay)
+
+def recover_render(out,dest,entry,source):
+    """Resume only a fully verified staging directory from an earlier failed rename."""
+    for stage in sorted(out.glob('.render-*')):
+        if not stage.is_dir() or stage.is_symlink():continue
+        listing=stage/'listing.json'
+        if not listing.is_file():continue
+        try:
+            meta=json.loads(listing.read_text(encoding='utf8'))
+            if meta.get('creative_spec',{}).get('id')!=entry['id']:continue
+            verify_rendered_package(stage,entry,source,strict=True)
+        except (OSError,ValueError,KeyError,TypeError):
+            continue
+        print('Resuming verified local render:',stage,flush=True)
+        committed=finalize_package(stage,dest,entry,source)
+        if not committed and stage.exists():
+            shutil.rmtree(stage,ignore_errors=True)
+        return committed
+    return None
+
 def export(entry,source,out):
     ident=entry['id']
     if not re.fullmatch('[a-z0-9][a-z0-9-]{1,75}',ident):raise ValueError('Invalid artwork ID')
     dest=out/('premium-'+ident+'-'+MOTION_VERSION)
     if dest.exists():
-        meta=json.loads((dest/'listing.json').read_text(encoding='utf8'))
-        if meta['source_sha256']!=sha(source) or meta['creative_spec']!=entry:raise ValueError('Existing ID has changed; choose a new ID')
-        for fn,digest in meta['sha256'].items():
-            if sha(dest/fn)!=digest:raise ValueError('Existing file failed verification: '+fn)
+        verify_rendered_package(dest,entry,source)
         return False
+    recovered=recover_render(out,dest,entry,source)
+    if recovered is not None:return recovered
     tmp=Path(tempfile.mkdtemp(prefix='.render-',dir=out))
+    ready=False
     try:
         jewel=entry.get('visual_style')=='jewel-new-year'
         layered=entry.get('visual_style')=='gift-layered-v4'
@@ -778,9 +830,14 @@ def export(entry,source,out):
         if frames:description+=' Three illustrated story scenes with an animated reveal and a final greeting.'
         meta={'renderer_version':MOTION_VERSION,'status':'draft','title':entry['title'],'category':entry['category'],**({'price_usd':1.49} if ident.startswith('cloud-') else {'price_eur':1.5}),'description':description,'keywords':entry['keywords'],'creative_spec':entry,'source_sha256':sha(source),'sha256':{fn:sha(tmp/fn) for fn in files}}
         (tmp/'listing.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf8')
-        tmp.rename(dest);print('Created:',dest,flush=True);return True
+        ready=True
+        committed=finalize_package(tmp,dest,entry,source)
+        if not committed:ready=False
+        return committed
     finally:
-        if tmp.exists():shutil.rmtree(tmp)
+        # Keep complete output on a failed final rename for the next scheduled retry.
+        # Cleanup must not mask the original error if Windows also locks a temporary file.
+        if not ready and tmp.exists():shutil.rmtree(tmp,ignore_errors=True)
 def main():
     p=argparse.ArgumentParser();p.add_argument('--queue',type=Path,required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--count',type=int,choices=range(1,11),default=2);a=p.parse_args()
     a.out.mkdir(parents=True,exist_ok=True);done=0;seen=set()
