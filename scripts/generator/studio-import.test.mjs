@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { readPackage, importPackage, api } from './studio-import.mjs';
+import { readPackage, importPackage, api, selectProductFolders } from './studio-import.mjs';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 test('private drafts only, retries do not duplicate or overwrite, changed package rejected',async()=>{
   const root=await mkdtemp(join(tmpdir(),'gw-import-')),dir=join(root,'premium-test-art-motion-v2');await mkdir(dir);
@@ -40,4 +40,18 @@ test('private drafts only, retries do not duplicate or overwrite, changed packag
 test('minimal insert response may be HTTP 201 with an empty body',async()=>{
  const call=api('fake',async()=>new Response(null,{status:201}));
  assert.equal(await call('/rest/v1/products',{method:'POST',body:{}}),null);
+});
+
+test('scheduled daily scope ignores older and bonus folders, requiring both exact slots',()=>{
+ const names=['premium-cloud-2026-12-28-1-bonus-alpine-midnight-motion-v2','premium-cloud-2026-12-28-2-birthday-motion-v2','premium-cloud-2026-12-29-1-new-year-motion-v2','premium-cloud-2026-12-29-2-birthday-motion-v2','premium-cloud-2026-12-29-2-bonus-garden-motion-v2','premium-other-motion-v2'];
+ const dirs=names.map(name=>({name,isDirectory:()=>true}));
+ const expected=names.slice(2,4);
+ for(const cloudOnly of [true,false]){
+  assert.deepEqual(selectProductFolders(dirs,'2026-12-29',cloudOnly),expected);
+  assert.throws(()=>selectProductFolders(dirs.filter(d=>d.name!==expected[1]),'2026-12-29',cloudOnly),/missing or ambiguous/);
+  assert.throws(()=>selectProductFolders([...dirs,{name:'premium-cloud-2026-12-29-2-love-motion-v2',isDirectory:()=>true}],'2026-12-29',cloudOnly),/missing or ambiguous/);
+ }
+ assert.equal(selectProductFolders(dirs).length,6);
+ assert.equal(selectProductFolders(dirs,'',true).length,5);
+ assert.throws(()=>selectProductFolders(dirs,'2026.*'),/Invalid daily/);
 });
