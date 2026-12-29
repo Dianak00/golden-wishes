@@ -1,7 +1,7 @@
 // Only create unpublished digital products using the official Gumroad CLI.
 // Only thumbnail-specific media writes are allowed for already-created products.
 // No publish, generic update, delete or payment operations are implemented.
-import { readPackage } from './studio-import.mjs';
+import { readPackage, selectProductFolders } from './studio-import.mjs';
 import { readFile, readdir, writeFile, rename, mkdtemp, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -199,7 +199,9 @@ async function main(){
   const urls=[u?.url,u?.profile_url,u?.seller_url,u?.storefront_url].filter(x=>typeof x==='string');
   const validUrl=urls.some(x=>{try{return new URL(x).hostname===store+'.gumroad.com';}catch{return false;}});
   requireThat(name===store||validUrl,'Signed-in store did not match '+store+'; no uploads made.');
-  const dirs=(await readdir(folder,{withFileTypes:true})).filter(d=>d.isDirectory()&&/^premium-cloud-\d{4}-\d{2}-\d{2}-[12]-[a-z0-9-]+-motion-v2$/.test(d.name)).map(d=>join(folder,d.name)).sort();
+  const day=['--dry-run','--create-drafts'].includes(mode)?(process.env.GOLDEN_WISHES_DAILY_DATE||''):'';
+  const dirs=selectProductFolders(await readdir(folder,{withFileTypes:true}),day,true).map(name=>join(folder,name));
+  if(day)console.log('Gumroad daily scope:',day,'(two regular slots only)');
   requireThat(dirs.length,'No generated cloud product packages found.');
   if(mode==='--reprice-plan'||mode==='--apply-prices'){
     const counts={planned:0,updated:0,skipped:0};
