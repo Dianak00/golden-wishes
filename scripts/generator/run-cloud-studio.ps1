@@ -15,6 +15,9 @@ $lock=[IO.File]::Open((Join-Path $state 'run.lock'),[IO.FileMode]::OpenOrCreate,
 try {
     docker image inspect golden-wishes-generator:v1 --format '{{.Id}}'
     if($LASTEXITCODE -ne 0){throw 'Start Docker Desktop. The existing Golden Wishes generator image is required.'}
+    # Ensure offline quality gate is installed before any cloud quota is consumed.
+    docker run --rm --network none --entrypoint tesseract golden-wishes-generator:v1 --version | Out-Null
+    if($LASTEXITCODE -ne 0){throw 'Artwork quality checker missing. Rebuild the generator Docker image first; no AI requests made.'}
     $accountFile=Join-Path $state 'account.txt'
     $tokenFile=Join-Path $state 'token.dpapi'
     if($Setup){
