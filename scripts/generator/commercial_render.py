@@ -734,6 +734,48 @@ def recover_render(out,dest,entry,source):
         return committed
     return None
 
+# Backgrounds must be artwork, never a generated app UI or text-heavy mockup.
+# Inspect source BEFORE adding our own intentional greeting, logo, or watermark.
+def source_text_score(source):
+    if not shutil.which('tesseract'):
+        raise RuntimeError('Quality checker missing. Rebuild golden-wishes-generator:v1 from the reviewed Dockerfile.')
+    counts=[]
+    for mode in ('11','6'):
+        result=subprocess.run(['tesseract',str(source),'stdout','-l','eng','--psm',mode,'tsv'],
+            capture_output=True,text=True,timeout=45,check=True)
+        words=[]
+        for line in result.stdout.splitlines()[1:]:
+            fields=line.split('\t',11)
+            if len(fields)!=12:continue
+            try:confidence=float(fields[10])
+            except ValueError:continue
+            word=re.sub(r'[^A-Za-z0-9]','',fields[11])
+            if confidence>=42 and len(word)>=3:words.append(word)
+        counts.append(len(words))
+    return max(counts)
+
+def check_source_quality(entry,source,out):
+    ident=entry['id']
+    # Old reviewed/imported packages are immutable and are not retroactively blocked.
+    if not re.match(r'^cloud-\d{4}-\d{2}-\d{2}-[12]-(?!bonus-)',ident) or ident[6:16]<'2026-12-31':
+        return True
+    marker=out/('.quality-rejected-'+ident+'.json')
+    source_hash=sha(source)
+    if marker.is_file():
+        try:
+            record=json.loads(marker.read_text(encoding='utf8'))
+            if record.get('source_sha256')==source_hash:
+                print('QUALITY REJECTED (previous check):',ident,flush=True)
+                return False
+        except (ValueError,OSError):pass
+    count=source_text_score(source)
+    if count>=4:
+        marker.write_text(json.dumps({'id':ident,'source_sha256':source_hash,'recognized_words':count,'reason':'unwanted text on original artwork'},indent=2),encoding='utf8')
+        print(f'QUALITY REJECTED: {ident} ({count} recognized words in source image). Review artwork; no export or automatic AI retry.',flush=True)
+        return False
+    print('Artwork text check passed:',ident,flush=True)
+    return True
+
 def export(entry,source,out):
     ident=entry['id']
     if not re.fullmatch('[a-z0-9][a-z0-9-]{1,75}',ident):raise ValueError('Invalid artwork ID')
@@ -847,6 +889,9 @@ def main():
             seen.add(entry['id'])
             source=(manifest.parent/entry['image']).resolve()
             if source.parent!=manifest.parent.resolve() or source.suffix.lower() not in ('.png','.jpg','.jpeg'):raise ValueError('Invalid image path')
+            if not re.fullmatch('[a-z0-9][a-z0-9-]{1,75}',entry['id']):raise ValueError('Invalid artwork ID')
+            dest=a.out/('premium-'+entry['id']+'-'+MOTION_VERSION)
+            if not dest.exists() and not check_source_quality(entry,source,a.out):continue
             if export(entry,source,a.out):done+=1
             if done>=a.count:return
     print(f'Created {done}; no further unused artwork. Replenish the queue.',flush=True)
